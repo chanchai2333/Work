@@ -627,30 +627,30 @@ loadFromServer: function () {
                 if (!byId[id]) byId[id] = { id: id, name: name || id };
                 else if (name && name !== id) byId[id].name = name;
             }
-            var keys = ['dwss_contracts', 'projects', 'dwss_projects', 'projectList', 'allProjects', 'ael_dwss_projects'];
-            keys.forEach(function (key) {
-                try {
-                    var raw = localStorage.getItem(key);
-                    if (!raw) return;
-                    var arr = JSON.parse(raw);
-                    if (!Array.isArray(arr)) return;
-                    arr.forEach(function (p) {
-                        var id = p.contractNo || p.id || p.code || p.name;
-                        var name = p.name || p.contractNo || p.id || p.code;
-                        add(id, name);
-                    });
-                } catch (e) {}
-            });
+            // 已刪除的合約不顯示
+            var deleted = {};
             try {
-                (this.users || []).forEach(function (u) {
-                    (u.projectIds || []).forEach(function (pid) { add(pid, pid); });
-                });
+                var delRaw = localStorage.getItem('ael_dwss_deleted_contracts');
+                if (delRaw) {
+                    var delArr = JSON.parse(delRaw);
+                    if (Array.isArray(delArr)) delArr.forEach(function (d) { deleted[String(d)] = true; });
+                }
             } catch (e) {}
-            if (!Object.keys(byId).length) {
-                add('DE/2026/05', 'DE202605 Main Works');
-                add('DE/2024/06', 'DE/2024/06');
-                add('DE/2025/07', 'DE/2025/07');
-            }
+            // 只從目前存在的合約清單讀取
+            try {
+                var raw = localStorage.getItem('dwss_contracts');
+                if (raw) {
+                    var arr = JSON.parse(raw);
+                    if (Array.isArray(arr)) {
+                        arr.forEach(function (p) {
+                            var id = p.contractNo || p.id || p.code || p.name;
+                            if (!id || deleted[String(id)]) return;
+                            var name = p.name || p.contractNo || p.id || p.code;
+                            add(id, name);
+                        });
+                    }
+                }
+            } catch (e) {}
             return Object.keys(byId).sort().map(function (k) { return byId[k]; });
         },
 
@@ -1118,7 +1118,7 @@ loadFromServer: function () {
                 }
             } else {
                 var newUser = {
-                    id: this.users.length ? Math.max.apply(null, this.users.map(function (u) { return u.id; })) + 1 : 1,
+                    id: Date.now(),
                     name: name,
                     email: email,
                     username: username || email.split('@')[0],
@@ -1171,16 +1171,44 @@ loadFromServer: function () {
                     modulePermissions: savedUser.modulePermissions || null,
                     groupIds: savedUser.groupIds || []
                 };
+                var token = '';
+                try { token = JSON.parse(sessionStorage.getItem('dwss_session') || '{}').sessionToken || ''; } catch (e) {}
                 fetch('/api/users/upsert', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-session-token': token
+                    },
                     body: JSON.stringify(payload)
                 }).then(function (res) {
                     return res.json().then(function (d) {
-                        if (!res.ok) console.warn('[UserMgmt] upsert failed', d);
-                        else console.log('[UserMgmt] user upserted', d);
+                        if (!res.ok) {
+                            console.warn('[UserMgmt] upsert failed', d);
+                            alert('❌ Failed to save user to database: ' + (d && (d.error || d.message) || res.status));
+                        } else {
+                            console.log('[UserMgmt] user upserted', d);
+                        }
                     });
-                }).catch(function (e) { console.warn('[UserMgmt] upsert network', e); });
+                }).catch(function (e) {
+                    console.warn('[UserMgmt] upsert network', e);
+                    alert('❌ Network error while saving user.');
+                });
+
+                // 若修改的是目前登入者，立即更新 session 的 modulePermissions
+                try {
+                    var sessionRaw = sessionStorage.getItem('dwss_session');
+                    if (sessionRaw && savedUser.modulePermissions) {
+                        var sessionUser = JSON.parse(sessionRaw);
+                        var isSelf = String(sessionUser.id) === String(savedUser.id) ||
+                                     (sessionUser.username && String(sessionUser.username).toLowerCase() === String(savedUser.username || '').toLowerCase());
+                        if (isSelf) {
+                            sessionUser.modulePermissions = savedUser.modulePermissions;
+                            sessionUser.role = savedUser.role;
+                            sessionStorage.setItem('dwss_session', JSON.stringify(sessionUser));
+                            console.log('[UserMgmt] updated current session modulePermissions');
+                        }
+                    }
+                } catch (e) {}
             }
 
             this.renderUserTable();

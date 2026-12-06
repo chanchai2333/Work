@@ -331,23 +331,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 var actionButtons = `
                     <button class="action-btn view-btn" data-id="${safeId}" title="View"><i class="fas fa-eye"></i></button>
                     ${ (function() {
-                        var u = (window.DWSS_Auth && DWSS_Auth.getCurrentUser) ? DWSS_Auth.getCurrentUser() : null;
                         var s = item.status || 'draft';
-                        if (u && (u.role === 'rso' || u.role === 'eg')) return '';
                         if (s === 'closed' || s === 'cancelled') return '';
+                        if (window.DWSS_Auth && typeof DWSS_Auth.canAccessModule === 'function' && !DWSS_Auth.canAccessModule('labourwage', 'edit')) return '';
                         return `<button class="action-btn edit-btn" data-id="${safeId}" title="Edit"><i class="fas fa-edit"></i></button>`;
                     })() }
                     ${item.approvalStatus === 'rejected' ? `<button class="action-btn view-comment-btn" data-id="${safeId}" title="View Rejection Comment" style="background: linear-gradient(135deg, #f39c12, #d35400); color: white;"><i class="fas fa-comment-dots"></i></button>` : ''}
                     ${generateStatusSelect(safeId)}
                     ${ (function() {
                         var s = item.status || 'draft';
-                        var u = (window.DWSS_Auth && DWSS_Auth.getCurrentUser) ? DWSS_Auth.getCurrentUser() : null;
                         if (s === 'closed' || s === 'cancelled') return '';
+                        if (window.DWSS_Auth && typeof DWSS_Auth.canAccessModule === 'function' && !DWSS_Auth.canAccessModule('labourwage', 'edit')) return '';
                         if (s === 'submitted-ig') {
-                            if (u && (u.role === 'rso' || u.role === 'eg')) return '';
                             return `<button class="action-btn withdraw-btn" data-id="${safeId}" title="Withdraw" style="background: linear-gradient(135deg, #f39c12, #d35400); color: white;"><i class="fas fa-undo"></i></button>`;
                         }
-                        if (u && (u.role === 'rso' || u.role === 'eg')) return '';
                         return `<button class="action-btn delete-btn" data-id="${safeId}" title="Delete"><i class="fas fa-trash"></i></button>`;
                     })() }
                 `;

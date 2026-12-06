@@ -29,6 +29,12 @@ var DWSS_Auth = {
         if (!user) return false;
         if (user.role === 'admin') return true;
         if (user.role === 'ig' || user.role === 'wsg') return true;
+        // 模組權限為 approve / admin 時也可改狀態
+        var mod = this._currentModuleId();
+        if (mod) {
+            var lv = this.getModuleAccessLevel(mod);
+            if (lv === 'approve' || lv === 'admin') return true;
+        }
         return !!(user.permissions && user.permissions.canChangeStatus === true);
     },
 
@@ -36,9 +42,29 @@ var DWSS_Auth = {
         var user = this.getCurrentUser();
         if (!user) return false;
         if (user.role === 'admin') return true;
+        // 模組權限為 approve / admin 時，可審批 submitted 狀態的文件
+        var mod = this._currentModuleId();
+        if (mod) {
+            var lv = this.getModuleAccessLevel(mod);
+            if (lv === 'approve' || lv === 'admin') {
+                if (status === 'submitted-ig' || status === 'submitted' || status === 'submitted-wsg') return true;
+            }
+        }
         if (user.role === 'ig' && (status === 'submitted-ig' || status === 'submitted')) return true;
         if (user.role === 'wsg' && status === 'submitted-wsg') return true;
         return false;
+    },
+
+    _currentModuleId: function() {
+        var path = (window.location.pathname || '').toLowerCase();
+        if (path.indexOf('labour') !== -1 || path.indexOf('wage') !== -1) return 'labourwage';
+        if (path.indexOf('safety') !== -1 || path.indexOf('inspect') !== -1) return 'safetyinspect';
+        if (path.indexOf('diary') !== -1) return 'sitediary';
+        if (path.indexOf('user') !== -1) return 'usermanagement';
+        if (path.indexOf('setting') !== -1) return 'settings';
+        if (path.indexOf('location') !== -1) return 'sitelocations';
+        if (path.indexOf('ssss') !== -1) return 'ssss';
+        return null;
     },
 
     isEngineerGrade: function() {
@@ -201,18 +227,47 @@ var DWSS_Auth = {
     },
 
     // ============================================================
-    // 模組權限
+    // 模組權限（以 User Management 設定的 modulePermissions 為準）
     // ============================================================
-    canAccessModule: function(moduleId, requiredLevel) {
-        if (typeof window.DWSS_UserManagement !== 'undefined') {
-            return window.DWSS_UserManagement.checkPageAccess(moduleId, requiredLevel || 'view');
+    _ACCESS_VALUES: { none: 0, view: 1, edit: 2, approve: 3, admin: 4 },
+
+    _ROLE_MODULE_DEFAULTS: {
+        'eg':   { dashboard:'view', sitediary:'view', safetyinspect:'view', sitelocations:'view', labourwage:'view', settings:'view', usermanagement:'view', ssss:'view' },
+        'ig':   { dashboard:'view', sitediary:'approve', safetyinspect:'approve', sitelocations:'view', labourwage:'approve', settings:'view', usermanagement:'view', ssss:'view' },
+        'wsg':  { dashboard:'view', sitediary:'approve', safetyinspect:'view', sitelocations:'view', labourwage:'view', settings:'view', usermanagement:'view', ssss:'view' },
+        'sa':   { dashboard:'view', sitediary:'edit', safetyinspect:'edit', sitelocations:'edit', labourwage:'edit', settings:'view', usermanagement:'view', ssss:'view' },
+        'ssa':  { dashboard:'view', sitediary:'edit', safetyinspect:'edit', sitelocations:'view', labourwage:'edit', settings:'view', usermanagement:'view', ssss:'view' },
+        'rso':  { dashboard:'view', sitediary:'view', safetyinspect:'edit', sitelocations:'view', labourwage:'view', settings:'view', usermanagement:'view', ssss:'view' },
+        'engineer': { dashboard:'view', sitediary:'edit', safetyinspect:'none', sitelocations:'view', labourwage:'none', settings:'none', usermanagement:'view', ssss:'none' },
+        'project_admin': { dashboard:'edit', sitediary:'edit', safetyinspect:'edit', sitelocations:'edit', labourwage:'edit', settings:'edit', usermanagement:'edit', ssss:'edit' },
+        'subcontractor': { dashboard:'view', sitediary:'view', safetyinspect:'view', sitelocations:'view', labourwage:'view', settings:'view', usermanagement:'view', ssss:'none' },
+        'supplier': { dashboard:'none', sitediary:'none', safetyinspect:'none', sitelocations:'view', labourwage:'view', settings:'view', usermanagement:'view', ssss:'none' },
+        'admin': { dashboard:'admin', sitediary:'admin', safetyinspect:'admin', sitelocations:'admin', labourwage:'admin', settings:'admin', usermanagement:'admin', ssss:'admin' }
+    },
+
+    getModuleAccessLevel: function(moduleId) {
+        var user = this.getCurrentUser();
+        if (!user) return 'none';
+        if (user.role === 'admin') return 'admin';
+        // 優先使用 User Management 儲存的自訂權限
+        if (user.modulePermissions && user.modulePermissions[moduleId]) {
+            return user.modulePermissions[moduleId];
         }
-        return true;
+        var defaults = this._ROLE_MODULE_DEFAULTS[user.role];
+        return (defaults && defaults[moduleId]) || 'view';
+    },
+
+    canAccessModule: function(moduleId, requiredLevel) {
+        var have = this._ACCESS_VALUES[this.getModuleAccessLevel(moduleId)] || 0;
+        var need = this._ACCESS_VALUES[requiredLevel || 'view'] || 1;
+        return have >= need;
     },
 
     requireModuleAccess: function(moduleId, requiredLevel) {
-        if (typeof window.DWSS_UserManagement !== 'undefined') {
-            return window.DWSS_UserManagement.requirePageAccess(moduleId, requiredLevel || 'view');
+        if (!this.canAccessModule(moduleId, requiredLevel || 'view')) {
+            alert('❌ You do not have permission to access this page.');
+            window.location.href = 'index.html';
+            return false;
         }
         return true;
     },
@@ -348,6 +403,11 @@ var DWSS_Auth = {
         var user = this.getCurrentUser();
         if (!user) return false;
         if (user.role === 'admin') return true;
+        // 若已設定自訂 modulePermissions，以它為準（edit 以上才可新增）
+        if (user.modulePermissions && user.modulePermissions[moduleId]) {
+            return this.canAccessModule(moduleId, 'edit');
+        }
+        // 未設定時沿用角色規則
         if (user.role === 'eg') return false;
         if (user.role === 'rso') {
             return moduleId === 'safetyinspect' || moduleId === 'safety';
