@@ -70,7 +70,42 @@
     var ZOOM_MAX = 3.0;
     var ZOOM_STEP = 0.2;
 
-    /* ========== 工具 ========== */
+    /* ========== 合約設定 ========== */
+    function isSettingEnabled(suffix) {
+        try {
+            var pid = sessionStorage.getItem('currentProjectId') || '';
+            var key = 'dwss_sitediary_' + suffix + ':' + (pid || 'GLOBAL');
+            var v = localStorage.getItem(key);
+            return v !== 'false';
+        } catch (e) { return true; }
+    }
+
+    function applyContractSettings() {
+        var sevenDay = isSettingEnabled('7day_signature');
+        var defContent = isSettingEnabled('default_content');
+        window.__dwssSevenDaySignature = sevenDay;
+        window.__dwssDefaultContent = defContent;
+
+        // 關閉 7 日簽名時，隱藏「預設 (7 天)」按鈕
+        function hidePresetBtn() {
+            if (sevenDay) return;
+            document.querySelectorAll('button, .btn').forEach(function (btn) {
+                var t = (btn.textContent || '').replace(/\s+/g, '');
+                if (t.indexOf('預設') !== -1 && t.indexOf('7') !== -1) {
+                    btn.style.display = 'none';
+                }
+            });
+        }
+        hidePresetBtn();
+        var obs = new MutationObserver(hidePresetBtn);
+        obs.observe(document.body, { childList: true, subtree: true });
+
+        // 關閉預設內容時，清空 formData（HTML 表單層會檢查 __dwssDefaultContent 不填預設）
+        if (!defContent && currentDoc) {
+            currentDoc.formData = {};
+            window.__dwssFormData = {};
+        }
+    }
     function uid() {
         return 'a_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
     }
@@ -1475,6 +1510,7 @@
             annotations = Array.isArray(doc.annotations) ? doc.annotations : [];
 
             updateDocumentInfo(currentDoc);
+            applyContractSettings();
 
             // ★ 根據 Period 計算需要的頁數 (每頁 7 天)
             var calcPages = 1;

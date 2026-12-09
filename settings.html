@@ -214,6 +214,50 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Contract Management (System Admin only) -->
+            <div class="feature-card contract-management" style="display:none;">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="card-icon"><i class="fas fa-file-contract"></i></div>
+                        <span>Contract Management</span>
+                    </div>
+                    <div class="card-badge"><i class="fas fa-user-shield"></i> System Admin Only</div>
+                </div>
+                <div class="settings-form">
+                    <p style="margin:0 0 12px 0;font-size:0.85rem;color:#334155;">
+                        Applies only to the project you are logged into now:
+                        <strong id="contract-current-project">—</strong>
+                    </p>
+                    <div class="form-group">
+                        <label for="sitediary-7day-signature">Site Diary 7-Day Signature</label>
+                        <select id="sitediary-7day-signature" class="form-control">
+                            <option value="true">Enabled</option>
+                            <option value="false">Disabled</option>
+                        </select>
+                        <small style="color:#64748b;display:block;margin-top:6px;">
+                            When <strong>Enabled</strong>, Site Diary pages are calculated at 7 days per page and signature fields are shown.
+                            When Disabled, a single page is used.
+                        </small>
+                    </div>
+                    <div class="form-group">
+                        <label for="sitediary-default-content">Site Diary Default Content Fill</label>
+                        <select id="sitediary-default-content" class="form-control">
+                            <option value="true">Enabled</option>
+                            <option value="false">Disabled</option>
+                        </select>
+                        <small style="color:#64748b;display:block;margin-top:6px;">
+                            When <strong>Enabled</strong>, new Site Diary documents are pre-filled with default content.
+                            When Disabled, the form starts blank.
+                        </small>
+                    </div>
+                    <div class="settings-actions">
+                        <button class="btn btn-primary" id="save-contract-management">
+                            <i class="fas fa-save"></i> Save Contract Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
                 
             </div>
         </div>
@@ -545,6 +589,54 @@
                 localStorage.setItem(securityKey(pid), val);
                 alert('Security setting saved for project:\n' + pid + '\n\nSubmit/Approve password required: ' + (val === 'false' ? 'No' : 'Yes'));
             });
+        }
+
+        // ===== Contract Management (System Admin only) =====
+        function isSystemAdmin() {
+            try {
+                var s = JSON.parse(sessionStorage.getItem('dwss_session') || '{}');
+                return s && s.role === 'admin';
+            } catch (e) { return false; }
+        }
+
+        var cmCard = document.querySelector('.contract-management');
+        if (isSystemAdmin() && cmCard) {
+            cmCard.style.display = '';
+            var cmHint = document.getElementById('contract-current-project');
+            if (cmHint) cmHint.textContent = projectId || '(no project selected)';
+
+            function cmKey(suffix, pid) {
+                return 'dwss_sitediary_' + suffix + ':' + (pid || 'GLOBAL');
+            }
+
+            var sigSel = document.getElementById('sitediary-7day-signature');
+            var defSel = document.getElementById('sitediary-default-content');
+            if (sigSel) {
+                var sv = projectId ? localStorage.getItem(cmKey('7day_signature', projectId)) : null;
+                sigSel.value = (sv === 'false') ? 'false' : 'true';
+            }
+            if (defSel) {
+                var dv = projectId ? localStorage.getItem(cmKey('default_content', projectId)) : null;
+                defSel.value = (dv === 'false') ? 'false' : 'true';
+            }
+
+            var cmSave = document.getElementById('save-contract-management');
+            if (cmSave) {
+                cmSave.addEventListener('click', function () {
+                    var pid = getCurrentProjectId();
+                    if (!pid) {
+                        alert('No project selected. Please log in again and choose a project first.');
+                        return;
+                    }
+                    var sigVal = document.getElementById('sitediary-7day-signature').value;
+                    var defVal = document.getElementById('sitediary-default-content').value;
+                    localStorage.setItem(cmKey('7day_signature', pid), sigVal);
+                    localStorage.setItem(cmKey('default_content', pid), defVal);
+                    alert('Contract settings saved for project:\n' + pid +
+                          '\n\n7-Day Signature: ' + (sigVal === 'false' ? 'Disabled' : 'Enabled') +
+                          '\nDefault Content Fill: ' + (defVal === 'false' ? 'Disabled' : 'Enabled'));
+                });
+            }
         }
     });
     </script>

@@ -1241,22 +1241,18 @@
             overlay.className = 'pdf-form-overlay';
             overlay.dataset.page = pageNum;
 
-            /* ★ Contract No. — 自動從登入時的 Project ID 帶入
-               優先順序：已存的值 → sessionStorage.currentProjectId → 空字串 */
-            var defaultContractNo = pageData.contractno
-                                 || sessionStorage.getItem('currentProjectId')
-                                 || '';
+            var fillDefault = window.__dwssDefaultContent !== false;
+            var defaultContractNo = fillDefault ? (pageData.contractno || sessionStorage.getItem('currentProjectId') || '') : (pageData.contractno || '');
             overlay.appendChild(createTextInput('contractno', FORM_LAYOUT.header.contractno, defaultContractNo, pageNum));
 
-            var defaultPlantName = pageData.nameOfPlant || (currentDocObj && currentDocObj.site) || '';
+            var defaultPlantName = fillDefault ? (pageData.nameOfPlant || (currentDocObj && currentDocObj.site) || '') : (pageData.nameOfPlant || '');
             overlay.appendChild(createTextInput('nameOfPlant', FORM_LAYOUT.header.nameOfPlant, defaultPlantName, pageNum));
-            // ★ 優先讀取頁面已存數據，其次讀取 currentDocObj 傳過來的 SOR 和 CE No.
-            var defaultSorItem = pageData.sorItem || (currentDocObj && currentDocObj.sorItem) || '';
+            var defaultSorItem = fillDefault ? (pageData.sorItem || (currentDocObj && currentDocObj.sorItem) || '') : (pageData.sorItem || '');
             overlay.appendChild(createTextInput('sorItem', FORM_LAYOUT.header.sorItem, defaultSorItem, pageNum));
             
-            var defaultCeNo = pageData.ceNo || (currentDocObj && currentDocObj.ceNo) || '';
+            var defaultCeNo = fillDefault ? (pageData.ceNo || (currentDocObj && currentDocObj.ceNo) || '') : (pageData.ceNo || '');
             overlay.appendChild(createTextInput('ceNo', FORM_LAYOUT.header.ceNo, defaultCeNo, pageNum));
-            var defaultTaskOrderNo = pageData.taskOrderNo || (currentDocObj && currentDocObj.id) || '';
+            var defaultTaskOrderNo = fillDefault ? (pageData.taskOrderNo || (currentDocObj && currentDocObj.id) || '') : (pageData.taskOrderNo || '');
             overlay.appendChild(createTextInput('taskOrderNo', FORM_LAYOUT.header.taskOrderNo, defaultTaskOrderNo, pageNum));
             overlay.appendChild(createTextInput('headerExtraA', FORM_LAYOUT.header.headerExtraA, pageData.headerExtraA, pageNum));
             overlay.appendChild(createTextInput('headerExtraB', FORM_LAYOUT.header.headerExtraB, pageData.headerExtraB, pageNum));
@@ -1271,7 +1267,7 @@
                 var rowTopStr = rowTopNum + '%';
 
                 var isHoliday = isHolidayCell(pageNum, d);
-                var dateDefault = pageData['r' + d + '_date'] || calcDateForCell(pageNum, d);
+                var dateDefault = pageData['r' + d + '_date'] || (fillDefault ? calcDateForCell(pageNum, d) : '');
 
                 /* Date */
                 overlay.appendChild(createTextInput('r' + d + '_date', {
@@ -1285,11 +1281,11 @@
                 overlay.appendChild(createWeatherSelect(
                     'r' + d + '_weather',
                     { left: cols.weather.left, top: rowTopStr, width: cols.weather.width, height: rowH + '%' },
-                    pageData['r' + d + '_weather'] || FIELD_DEFAULTS.weather, pageNum
+                    pageData['r' + d + '_weather'] || (fillDefault ? FIELD_DEFAULTS.weather : ''), pageNum
                 ));
 
                 /* ★ Brief Description — 假期預設「假期」，否則「沒人開工」，兩者皆可編輯 */
-                var descDefault = pageData['r' + d + '_description'] || (isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.description);
+                var descDefault = pageData['r' + d + '_description'] || (fillDefault ? (isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.description) : '');
                 overlay.appendChild(createTextArea(
                     'r' + d + '_description',
                     { left: cols.description.left, top: rowTopStr, width: cols.description.width, height: rowH + '%' },
@@ -1304,7 +1300,7 @@
                 ));
 
                 /* ★ Instructions — 假期預設「假期」，否則「盡快開工」 */
-                var instrDefault = pageData['r' + d + '_instructions'] || (isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.instructions);
+                var instrDefault = pageData['r' + d + '_instructions'] || (fillDefault ? (isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.instructions) : '');
                 overlay.appendChild(createTextArea(
                     'r' + d + '_instructions',
                     { left: cols.instructions.left, top: rowTopStr, width: cols.instructions.width, height: rowH + '%' },
@@ -1312,7 +1308,7 @@
                 ));
 
                 /* ★ Responses — 假期預設「假期」，否則「ok」 */
-                var respDefault = pageData['r' + d + '_responses'] || (isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.responses);
+                var respDefault = pageData['r' + d + '_responses'] || (fillDefault ? (isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.responses) : '');
                 overlay.appendChild(createTextArea(
                     'r' + d + '_responses',
                     { left: cols.responses.left, top: rowTopStr, width: cols.responses.width, height: rowH + '%' },
