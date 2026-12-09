@@ -46,13 +46,6 @@
             </div>
         </div>
         
-        <div class="search-buttons">
-            <form id="search-form" action="#" method="get">
-                <input type="text" name="search" data-i18n-placeholder="search.placeholder" placeholder="Search settings..." />
-                <button type="submit" data-i18n="search">Search</button>
-            </form>
-        </div>
-        
         <div class="dashboard">
             <h2>System Configuration</h2>
             <p data-i18n="configure.preferences">Configure system preferences, appearance, and integration settings. Changes will be applied system-wide.</p>
@@ -225,10 +218,12 @@
                     <div class="card-badge"><i class="fas fa-user-shield"></i> System Admin Only</div>
                 </div>
                 <div class="settings-form">
-                    <p style="margin:0 0 12px 0;font-size:0.85rem;color:#334155;">
-                        Applies only to the project you are logged into now:
-                        <strong id="contract-current-project">—</strong>
-                    </p>
+                    <div class="form-group">
+                        <label for="contract-select">Select Contract</label>
+                        <select id="contract-select" class="form-control">
+                            <option value="">— Select a contract —</option>
+                        </select>
+                    </div>
                     <div class="form-group">
                         <label for="sitediary-7day-signature">Site Diary 7-Day Signature</label>
                         <select id="sitediary-7day-signature" class="form-control">
@@ -602,37 +597,93 @@
         var cmCard = document.querySelector('.contract-management');
         if (isSystemAdmin() && cmCard) {
             cmCard.style.display = '';
-            var cmHint = document.getElementById('contract-current-project');
-            if (cmHint) cmHint.textContent = projectId || '(no project selected)';
 
             function cmKey(suffix, pid) {
                 return 'dwss_sitediary_' + suffix + ':' + (pid || 'GLOBAL');
             }
 
-            var sigSel = document.getElementById('sitediary-7day-signature');
-            var defSel = document.getElementById('sitediary-default-content');
-            if (sigSel) {
-                var sv = projectId ? localStorage.getItem(cmKey('7day_signature', projectId)) : null;
-                sigSel.value = (sv === 'false') ? 'false' : 'true';
+            function loadContracts() {
+                var list = [];
+                try {
+                    if (window.DWSS_Storage && window.DWSS_Storage.getCache) {
+                        var cached = window.DWSS_Storage.getCache('dwss_contracts');
+                        if (Array.isArray(cached) && cached.length) list = cached;
+                    }
+                } catch (e) {}
+                if (!list.length) {
+                    try {
+                        var raw = localStorage.getItem('dwss_contracts') || localStorage.getItem('ael_dwss_contracts') || '[]';
+                        list = JSON.parse(raw);
+                    } catch (e) {}
+                }
+                if (!Array.isArray(list)) list = [];
+                return list;
             }
-            if (defSel) {
-                var dv = projectId ? localStorage.getItem(cmKey('default_content', projectId)) : null;
-                defSel.value = (dv === 'false') ? 'false' : 'true';
+
+            function populateContractSelect() {
+                var contractSel = document.getElementById('contract-select');
+                if (!contractSel) return;
+                var contracts = loadContracts();
+                var existing = contractSel.value;
+                contractSel.innerHTML = '<option value="">— Select a contract —</option>';
+                contracts.forEach(function (c) {
+                    var id = c.contractNo || c.id || c.code || '';
+                    var name = c.name || c.code || id;
+                    if (!id) return;
+                    var opt = document.createElement('option');
+                    opt.value = id;
+                    opt.textContent = name + (name !== id ? ' (' + id + ')' : '');
+                    contractSel.appendChild(opt);
+                });
+                if (existing) contractSel.value = existing;
+                else if (projectId) contractSel.value = projectId;
+                loadSettingsFor(contractSel.value);
+            }
+
+            function loadSettingsFor(pid) {
+                var sigSel = document.getElementById('sitediary-7day-signature');
+                var defSel = document.getElementById('sitediary-default-content');
+                if (sigSel) {
+                    var sv = pid ? localStorage.getItem(cmKey('7day_signature', pid)) : null;
+                    sigSel.value = (sv === 'false') ? 'false' : 'true';
+                }
+                if (defSel) {
+                    var dv = pid ? localStorage.getItem(cmKey('default_content', pid)) : null;
+                    defSel.value = (dv === 'false') ? 'false' : 'true';
+                }
+            }
+
+            function tryPopulate() {
+                populateContractSelect();
+            }
+
+            if (window.DWSS_Storage && typeof window.DWSS_Storage.whenReady === 'function') {
+                window.DWSS_Storage.whenReady(tryPopulate);
+            } else {
+                setTimeout(tryPopulate, 500);
+            }
+            setTimeout(tryPopulate, 1500);
+
+            var contractSel = document.getElementById('contract-select');
+            if (contractSel) {
+                contractSel.addEventListener('change', function () {
+                    loadSettingsFor(contractSel.value);
+                });
             }
 
             var cmSave = document.getElementById('save-contract-management');
             if (cmSave) {
                 cmSave.addEventListener('click', function () {
-                    var pid = getCurrentProjectId();
+                    var pid = contractSel ? contractSel.value : null;
                     if (!pid) {
-                        alert('No project selected. Please log in again and choose a project first.');
+                        alert('Please select a contract first.');
                         return;
                     }
                     var sigVal = document.getElementById('sitediary-7day-signature').value;
                     var defVal = document.getElementById('sitediary-default-content').value;
                     localStorage.setItem(cmKey('7day_signature', pid), sigVal);
                     localStorage.setItem(cmKey('default_content', pid), defVal);
-                    alert('Contract settings saved for project:\n' + pid +
+                    alert('Contract settings saved for:\n' + pid +
                           '\n\n7-Day Signature: ' + (sigVal === 'false' ? 'Disabled' : 'Enabled') +
                           '\nDefault Content Fill: ' + (defVal === 'false' ? 'Disabled' : 'Enabled'));
                 });
