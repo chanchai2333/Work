@@ -5756,7 +5756,421 @@ function refreshLabourSignatureCell(fieldId) {
         });
     }
 
+    function hasUploadedFile() {
+        return !!(currentDoc && currentDoc.useUploadedFile && currentDoc.pdfData && String(currentDoc.pdfData).length > 50);
+    }
+
+    function uploadedKind() {
+        var t = String((currentDoc && currentDoc.uploadedFileType) || '').toLowerCase();
+        if (t === 'xlsm') t = 'xlsx';
+        if (t === 'pdf' || t === 'xls' || t === 'xlsx') return t;
+        var name = String((currentDoc && currentDoc.uploadedFileName) || '').toLowerCase();
+        if (/\.xlsx$|\.xlsm$/.test(name)) return 'xlsx';
+        if (/\.xls$/.test(name)) return 'xls';
+        if (/\.pdf$/.test(name)) return 'pdf';
+        var b64 = String((currentDoc && currentDoc.pdfData) || '');
+        if (b64.indexOf('base64,') !== -1) b64 = b64.split('base64,')[1];
+        if (b64.indexOf('UEs') === 0) return 'xlsx';
+        if (b64.indexOf('0M8R') === 0) return 'xls';
+        return 'pdf';
+    }
+
+    function isUploadedExcel() {
+        var k = uploadedKind();
+        return k === 'xls' || k === 'xlsx';
+    }
+
+    var uploadedExcelHtml = '';
+
+    function ensureUploadedStyle() {
+        if (document.getElementById('uploaded-file-view-style')) return;
+        var style = document.createElement('style');
+        style.id = 'uploaded-file-view-style';
+        style.textContent = [
+            /* wider editor page — use the empty space on the right */
+            '.main-content{padding:12px 8px !important;}',
+            '.document-page{padding:16px !important;}',
+            '.pdf-canvas-container{padding:8px !important;}',
+            '.uploaded-excel-view{display:inline-block;background:#fff;padding:0;box-shadow:0 2px 8px rgba(0,0,0,0.12);text-align:left;transform-origin:top left;}',
+            '.uploaded-excel-sheet{position:relative;background:#fff;}',
+            '.uploaded-excel-sheet table{border-collapse:collapse;border-spacing:0;background:#fff;table-layout:fixed;}',
+            '.uploaded-excel-sheet td{padding:1px 2px;box-sizing:border-box;overflow:hidden;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;vertical-align:middle;background:#fff;line-height:1.1;}',
+            '.uploaded-excel-tabs{display:flex;gap:4px;margin:0 0 8px;}',
+            '.uploaded-excel-tabs button{border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px 6px 0 0;padding:6px 12px;cursor:pointer;font-weight:600;color:#334155;}',
+            '.uploaded-excel-tabs button.active{background:#fff;color:#1e40af;border-bottom-color:#fff;}'
+        ].join('');
+        document.head.appendChild(style);
+    }
+
+    function downloadUploadedFile() {
+        if (!currentDoc || !currentDoc.pdfData) return;
+        var kind = uploadedKind();
+        var mime = 'application/pdf';
+        if (kind === 'xlsx') mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        else if (kind === 'xls') mime = 'application/vnd.ms-excel';
+        var b64 = String(currentDoc.pdfData);
+        if (b64.indexOf('base64,') !== -1) b64 = b64.split('base64,')[1];
+        var a = document.createElement('a');
+        a.href = 'data:' + mime + ';base64,' + b64;
+        a.download = currentDoc.uploadedFileName || ('wage-upload.' + kind);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    function makeUploadedBanner() {
+        ensureUploadedStyle();
+        var bar = document.createElement('div');
+        bar.className = 'uploaded-file-banner';
+        var label = document.createElement('span');
+        label.appendChild(document.createTextNode('Showing uploaded file instead of the standard form: '));
+        var strong = document.createElement('strong');
+        strong.textContent = (currentDoc && currentDoc.uploadedFileName) || uploadedKind().toUpperCase();
+        label.appendChild(strong);
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'nav-btn';
+        btn.textContent = 'Download';
+        btn.addEventListener('click', downloadUploadedFile);
+        bar.appendChild(label);
+        bar.appendChild(btn);
+        return bar;
+    }
+
+    function ensureExcelJs() {
+        if (window.ExcelJS) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+            s.onload = function () { resolve(); };
+            s.onerror = function () { reject(new Error('Could not load the Excel viewer')); };
+            document.head.appendChild(s);
+        });
+    }
+
+    function ensureSheetJs() {
+        if (window.XLSX) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+            s.onload = function () { resolve(); };
+            s.onerror = function () { reject(new Error('Could not load the Excel viewer')); };
+            document.head.appendChild(s);
+        });
+    }
+
+    var EXCEL_THEME = ['#FFFFFF', '#000000', '#E7E6E6', '#44546A', '#5B9BD5', '#ED7D31', '#A9D08E', '#FFC000', '#4472C4', '#70AD47'];
+
+    function excelColor(c) {
+        if (!c) return '';
+        if (c.argb) {
+            var hex = String(c.argb);
+            if (hex.length === 8) hex = hex.slice(2);
+            if (/^[0-9A-Fa-f]{6}$/.test(hex)) return '#' + hex;
+        }
+        if (typeof c.theme === 'number' && EXCEL_THEME[c.theme]) return EXCEL_THEME[c.theme];
+        return '';
+    }
+
+    function escExcel(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&' + 'amp;')
+            .replace(/</g, '&' + 'lt;')
+            .replace(/>/g, '&' + 'gt;')
+            .replace(/"/g, '&' + 'quot;');
+    }
+
+    function colLettersToNum(letters) {
+        var n = 0;
+        var s = String(letters || '').toUpperCase();
+        for (var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+        return n;
+    }
+
+    function parseExcelAddr(addr) {
+        var m = String(addr || '').match(/^([A-Z]+)(\d+)$/i);
+        if (!m) return null;
+        return { c: colLettersToNum(m[1]), r: parseInt(m[2], 10) };
+    }
+
+    function excelColWidthPx(width) {
+        var w = (width == null || width === 0) ? 8.43 : width;
+        /* Excel character width → pixels (Calibri 11 approx). Slightly higher multiplier so columns are not compressed. */
+        return Math.max(12, Math.round(w * 8.5 + 6));
+    }
+
+    function excelCellText(cell) {
+        if (!cell || cell.value == null || cell.value === '') return '';
+        var v = cell.value;
+        if (v && typeof v === 'object') {
+            if (Array.isArray(v.richText)) {
+                return v.richText.map(function (t) { return t && t.text ? t.text : ''; }).join('');
+            }
+            if (v.result != null && typeof v.result !== 'object') return String(v.result);
+            if (v.text != null && typeof v.text !== 'object') return String(v.text);
+            if (Object.prototype.toString.call(v) === '[object Date]' || v instanceof Date) {
+                var dd = String(v.getDate()).padStart(2, '0');
+                var mm = String(v.getMonth() + 1).padStart(2, '0');
+                return dd + '/' + mm + '/' + v.getFullYear();
+            }
+        }
+        try {
+            if (cell.text != null && String(cell.text) !== '') return String(cell.text);
+        } catch (e) {}
+        return String(v);
+    }
+
+    function excelBorderCss(border) {
+        if (!border) return '';
+        var css = '';
+        ['top', 'right', 'bottom', 'left'].forEach(function (side) {
+            var edge = border[side];
+            if (!edge || !edge.style || edge.style === 'none') return;
+            var px = edge.style === 'medium' || edge.style === 'mediumDashed' ? 2 : (edge.style === 'thick' ? 3 : 1);
+            var color = excelColor(edge.color) || '#000000';
+            css += 'border-' + side + ':' + px + 'px solid ' + color + ';';
+        });
+        return css;
+    }
+
+    function collectExcelMerges(ws) {
+        var list = [];
+        var raw = ws._merges || {};
+        Object.keys(raw).forEach(function (k) {
+            var v = raw[k];
+            if (v && typeof v.top === 'number' && typeof v.left === 'number') {
+                list.push({ r1: v.top, c1: v.left, r2: v.bottom, c2: v.right });
+                return;
+            }
+            var s = '';
+            try { s = v && v.toString ? String(v.toString()) : String(k); } catch (e) { s = String(k); }
+            var parts = s.split(':');
+            if (parts.length === 2) {
+                var a = parseExcelAddr(parts[0]);
+                var b = parseExcelAddr(parts[1]);
+                if (a && b) list.push({ r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c), r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c) });
+            }
+        });
+        return list;
+    }
+
+    function renderExcelSheetHtml(ws) {
+        var dim = null;
+        try { dim = ws.dimensions; } catch (e) { dim = null; }
+        if (!dim || dim.bottom < dim.top || dim.right < dim.left) {
+            return '<div class="uploaded-excel-sheet"><p style="padding:24px;color:#64748b;">This sheet is empty.</p></div>';
+        }
+        var r1 = dim.top, r2 = dim.bottom, c1 = dim.left, c2 = dim.right;
+        if (r2 - r1 > 400) r2 = r1 + 400;
+        if (c2 - c1 > 80) c2 = c1 + 80;
+
+        var merges = collectExcelMerges(ws);
+        var master = {};
+        var covered = {};
+        merges.forEach(function (m) {
+            if (m.r2 < r1 || m.r1 > r2 || m.c2 < c1 || m.c1 > c2) return;
+            var key = m.r1 + ':' + m.c1;
+            master[key] = {
+                rowspan: Math.min(m.r2, r2) - m.r1 + 1,
+                colspan: Math.min(m.c2, c2) - m.c1 + 1
+            };
+            for (var r = m.r1; r <= m.r2; r++) {
+                for (var c = m.c1; c <= m.c2; c++) {
+                    if (r === m.r1 && c === m.c1) continue;
+                    covered[r + ':' + c] = true;
+                }
+            }
+        });
+
+        var html = '<div class="uploaded-excel-sheet"><table style="width:' + (function () {
+            var total = 0;
+            for (var cc = c1; cc <= c2; cc++) {
+                var col2 = ws.getColumn(cc);
+                total += (col2 && col2.hidden) ? 0 : excelColWidthPx(col2 && col2.width);
+            }
+            return total;
+        })() + 'px"><colgroup>';
+        for (var c = c1; c <= c2; c++) {
+            var col = ws.getColumn(c);
+            var px = (col && col.hidden) ? 0 : excelColWidthPx(col && col.width);
+            html += '<col style="width:' + px + 'px">';
+        }
+        html += '</colgroup><tbody>';
+
+        for (var r = r1; r <= r2; r++) {
+            var row = ws.getRow(r);
+            var hPx = 20;
+            if (row && row.hidden) hPx = 0;
+            else if (row && row.height) hPx = Math.round(row.height * 96 / 72);
+            html += '<tr style="height:' + hPx + 'px">';
+            for (var cc = c1; cc <= c2; cc++) {
+                if (covered[r + ':' + cc]) continue;
+                var cell = row.getCell(cc);
+                var span = master[r + ':' + cc];
+                var style = 'height:' + hPx + 'px;';
+                var font = (cell && cell.font) || {};
+                if (font.name) style += 'font-family:\'' + String(font.name).replace(/'/g, '') + '\',Calibri,sans-serif;';
+                if (font.size) style += 'font-size:' + font.size + 'pt;';
+                if (font.bold) style += 'font-weight:700;';
+                if (font.italic) style += 'font-style:italic;';
+                if (font.underline) style += 'text-decoration:underline;';
+                var fc = excelColor(font.color);
+                if (fc) style += 'color:' + fc + ';';
+                var fill = cell && cell.fill;
+                if (fill && fill.type === 'pattern' && fill.pattern !== 'none') {
+                    var bg = excelColor(fill.fgColor) || excelColor(fill.bgColor);
+                    if (bg) style += 'background:' + bg + ';';
+                }
+                style += excelBorderCss(cell && cell.border);
+                var align = (cell && cell.alignment) || {};
+                if (align.horizontal) {
+                    var h = align.horizontal === 'centerContinuous' ? 'center' : align.horizontal;
+                    if (h === 'left' || h === 'center' || h === 'right' || h === 'justify') style += 'text-align:' + h + ';';
+                }
+                if (align.vertical) {
+                    var vv = align.vertical === 'center' ? 'middle' : align.vertical;
+                    if (vv === 'top' || vv === 'middle' || vv === 'bottom') style += 'vertical-align:' + vv + ';';
+                }
+                if (align.wrapText) style += 'white-space:pre-wrap;word-break:break-word;';
+                else style += 'white-space:nowrap;';
+                if (align.indent) style += 'padding-left:' + (4 + align.indent * 8) + 'px;';
+                html += '<td';
+                if (span && span.rowspan > 1) html += ' rowspan="' + span.rowspan + '"';
+                if (span && span.colspan > 1) html += ' colspan="' + span.colspan + '"';
+                html += ' style="' + style + '">' + escExcel(excelCellText(cell)).replace(/\n/g, '<br>') + '</td>';
+            }
+            html += '</tr>';
+        }
+        html += '</tbody></table></div>';
+        return html;
+    }
+
+    function workbookToHtml(wb) {
+        var sheets = wb.worksheets || [];
+        if (!sheets.length) return '<p style="padding:24px;">This workbook has no sheets.</p>';
+        if (sheets.length === 1) return renderExcelSheetHtml(sheets[0]);
+        var html = '<div class="uploaded-excel-tabs">';
+        sheets.forEach(function (ws, i) {
+            html += '<button type="button" class="' + (i === 0 ? 'active' : '') + '" data-excel-tab="' + i + '">' + escExcel(ws.name || ('Sheet ' + (i + 1))) + '</button>';
+        });
+        html += '</div>';
+        sheets.forEach(function (ws, i) {
+            html += '<div data-excel-panel="' + i + '" style="' + (i === 0 ? '' : 'display:none;') + '">' + renderExcelSheetHtml(ws) + '</div>';
+        });
+        return html;
+    }
+
+    function loadWorkbookBuffer(buf) {
+        return ensureExcelJs().then(function () {
+            var wb = new window.ExcelJS.Workbook();
+            return wb.xlsx.load(buf).then(function () { return wb; });
+        });
+    }
+
+    function loadUploadedExcel() {
+        var b64 = String(currentDoc.pdfData);
+        if (b64.indexOf('base64,') !== -1) b64 = b64.split('base64,')[1];
+        var bytes = base64ToUint8(b64);
+        var buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        var kind = uploadedKind();
+        var ready;
+        if (kind === 'xls') {
+            ready = ensureSheetJs().then(function () {
+                var xwb = window.XLSX.read(bytes, { type: 'array', cellStyles: true });
+                var out = window.XLSX.write(xwb, { type: 'array', bookType: 'xlsx' });
+                return loadWorkbookBuffer(out);
+            });
+        } else {
+            ready = loadWorkbookBuffer(buf);
+        }
+        return ready.then(function (wb) {
+            uploadedExcelHtml = workbookToHtml(wb);
+            totalVirtualPages = 1;
+            activePageNum = 1;
+            templateImages = [];
+            pageCssSizes = [];
+        });
+    }
+
+    function loadUploadedPdf() {
+        return new Promise(function (resolve, reject) {
+            if (!window.pdfjsLib) {
+                reject(new Error('pdfjsLib 未載入'));
+                return;
+            }
+            try {
+                var bytes = base64ToUint8(String(currentDoc.pdfData));
+                pdfjsLib.getDocument({ data: bytes }).promise.then(function (pdf) {
+                    pdfDoc = pdf;
+                    totalVirtualPages = pdf.numPages || 1;
+                    templateImages = [];
+                    pageCssSizes = [];
+                    var chain = Promise.resolve();
+                    for (var i = 1; i <= pdf.numPages; i++) {
+                        (function (pageNum) {
+                            chain = chain.then(function () {
+                                return pdf.getPage(pageNum).then(function (page) {
+                                    var viewport = page.getViewport({ scale: PDF_RENDER_SCALE });
+                                    var canvas = document.createElement('canvas');
+                                    canvas.width = viewport.width;
+                                    canvas.height = viewport.height;
+                                    var ctx = canvas.getContext('2d');
+                                    return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+                                        templateImages[pageNum - 1] = canvas.toDataURL('image/png');
+                                        pageCssSizes[pageNum - 1] = {
+                                            w: (viewport.width / PDF_RENDER_SCALE) * PDF_DISPLAY_SCALE,
+                                            h: (viewport.height / PDF_RENDER_SCALE) * PDF_DISPLAY_SCALE
+                                        };
+                                        canvas.width = 0;
+                                        canvas.height = 0;
+                                    });
+                                });
+                            });
+                        })(i);
+                    }
+                    chain.then(resolve).catch(reject);
+                }).catch(function (e) {
+                    reject(new Error('無法開啟上傳的 PDF: ' + (e && e.message ? e.message : e)));
+                });
+            } catch (e) {
+                reject(e);
+            }
+        });
+    }
+
+    function renderUploadedExcelView() {
+        if (!pageWrapper) return;
+        ensureUploadedStyle();
+        pageWrapper.innerHTML = '';
+        var view = document.createElement('div');
+        view.className = 'uploaded-excel-view';
+        view.style.transform = 'scale(' + zoomLevel + ')';
+        view.style.transformOrigin = 'top left';
+        view.innerHTML = uploadedExcelHtml || '<p>No workbook content.</p>';
+        var tabs = view.querySelectorAll('[data-excel-tab]');
+        if (tabs.length) {
+            tabs.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var idx = btn.getAttribute('data-excel-tab');
+                    tabs.forEach(function (b) { b.classList.toggle('active', b === btn); });
+                    view.querySelectorAll('[data-excel-panel]').forEach(function (panel) {
+                        panel.style.display = panel.getAttribute('data-excel-panel') === idx ? '' : 'none';
+                    });
+                });
+            });
+        }
+        pageWrapper.appendChild(view);
+        currentPageObj = { pageNum: 1, container: view };
+        updatePageInfo();
+    }
+
 function loadTemplate() {
+    if (hasUploadedFile()) {
+        console.log('[Labour] 使用上傳檔案，略過標準表格');
+        if (isUploadedExcel()) return loadUploadedExcel();
+        return loadUploadedPdf();
+    }
+
     var type = currentDoc && currentDoc.type;
 
     /* ★ GF527-2003 / GF527-2017 都走表格視圖，不載入 PDF */
@@ -5794,14 +6208,19 @@ function loadTemplate() {
     }
 
 function renderCurrentPage() {
-    /* ★ GF527-2003 → 表格視圖 */
-    if (currentDoc && currentDoc.type === 'GF527-2003') {
+    if (hasUploadedFile() && isUploadedExcel()) {
+        renderUploadedExcelView();
+        return;
+    }
+
+    /* ★ GF527-2003 → 表格視圖（沒有上傳檔時才用） */
+    if (currentDoc && currentDoc.type === 'GF527-2003' && !hasUploadedFile()) {
         renderGF527_2003View();
         return;
     }
 
-    /* ★ GF527-2017 → 表格視圖 */
-    if (currentDoc && currentDoc.type === 'GF527-2017') {
+    /* ★ GF527-2017 → 表格視圖（沒有上傳檔時才用） */
+    if (currentDoc && currentDoc.type === 'GF527-2017' && !hasUploadedFile()) {
         renderGF527_2017View();
         return;
     }
@@ -5815,7 +6234,6 @@ function renderCurrentPage() {
     }
 
     pageWrapper.innerHTML = '';
-
     var displaySize = computeDisplaySize(naturalSize);
 
     var pageDiv = document.createElement('div');
@@ -5832,7 +6250,7 @@ function renderCurrentPage() {
     img.alt = 'Labour Wage Template - Page ' + activePageNum;
     pageDiv.appendChild(img);
 
-    injectFormFields(pageDiv);
+    if (!hasUploadedFile()) injectFormFields(pageDiv);
     pageWrapper.appendChild(pageDiv);
 
     currentPageObj = { pageNum: activePageNum, container: pageDiv };
@@ -5883,7 +6301,7 @@ function renderCurrentPage() {
         window.addEventListener('resize', function () {
             if (_resizeTimer) clearTimeout(_resizeTimer);
             _resizeTimer = setTimeout(function () {
-                if (!templateImages.length) return;
+                if (!templateImages.length && !(hasUploadedFile() && isUploadedExcel())) return;
                 try { captureFormDataFromDom(); } catch (e) {}
                 renderCurrentPage();
             }, 250);
@@ -5892,6 +6310,7 @@ function renderCurrentPage() {
 
 function captureFormDataFromDom() {
     if (!currentDoc) return;
+    if (hasUploadedFile()) return;
     var docType = currentDoc.type || 'GF527A';
 
     /* ★ GF527-2003 從表格擷取 */
@@ -6247,6 +6666,7 @@ function captureFormDataFromDom() {
             setupSidebar();
             bindResizeListener();
             setupZoom();
+            ensureUploadedStyle();
 
             var doc = await loadDocumentData();
             if (!doc) {

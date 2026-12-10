@@ -600,6 +600,7 @@ document.addEventListener("DOMContentLoaded", function () {
         var cancelBtn = document.getElementById('cancel-add-wage');
         var addForm = document.getElementById('add-wage-form');
         var fileInput = document.getElementById('input-pdf');
+        var excelInput = document.getElementById('input-excel');
         var copyFromSelect = document.getElementById('input-copy-from');
 
         if (addWageBtn && modal) {
@@ -711,13 +712,42 @@ document.addEventListener("DOMContentLoaded", function () {
                 var periodEnd = targetYear + '-' + targetMonth + '-' + String(endDay).padStart(2, '0');
 
                 var pdfData = null;
+                var uploadedFileName = '';
+                var uploadedFileType = '';
+                var useUploadedFile = false;
+                var excelData = null;
+                var uploadedExcelName = '';
+                var uploadedExcelType = '';
                 var copiedFormData = {};
                 
                 var file = fileInput.files[0];
                 if (file) {
+                    var ext = String(file.name || '').split('.').pop().toLowerCase();
+                    if (ext !== 'pdf') {
+                        alert('Please upload a PDF file (.pdf).');
+                        return;
+                    }
                     try { pdfData = await readFileAsBase64(file); }
-                    catch (err) { alert('Failed to read PDF file.'); return; }
-                } else if (copyFromSelect && copyFromSelect.value) {
+                    catch (err) { alert('Failed to read the file.'); return; }
+                    uploadedFileName = file.name || '';
+                    uploadedFileType = 'pdf';
+                    useUploadedFile = true;
+                }
+
+                var excelFile = excelInput ? excelInput.files[0] : null;
+                if (excelFile) {
+                    var excelExt = String(excelFile.name || '').split('.').pop().toLowerCase();
+                    if (['xls', 'xlsx', 'xlsm'].indexOf(excelExt) === -1) {
+                        alert('Please upload an Excel file (.xls, .xlsx).');
+                        return;
+                    }
+                    try { excelData = await readFileAsBase64(excelFile); }
+                    catch (err) { alert('Failed to read the Excel file.'); return; }
+                    uploadedExcelName = excelFile.name || '';
+                    uploadedExcelType = excelExt === 'xlsm' ? 'xlsx' : excelExt;
+                }
+
+                if (!file && copyFromSelect && copyFromSelect.value) {
                     var sourceId = copyFromSelect.value;
                     try {
                         var detailRes = await fetch('/api/records/wage/' + encodeURIComponent(sourceId), { cache: 'no-store' });
@@ -726,7 +756,17 @@ document.addEventListener("DOMContentLoaded", function () {
                             if (sourceRecord.pdfData) {
                                 pdfData = sourceRecord.pdfData;
                             }
-                            if (sourceRecord.formData) {
+                            if (sourceRecord.useUploadedFile && sourceRecord.pdfData) {
+                                useUploadedFile = true;
+                                uploadedFileName = sourceRecord.uploadedFileName || '';
+                                uploadedFileType = sourceRecord.uploadedFileType || '';
+                            }
+                            if (!excelData && sourceRecord.excelData) {
+                                excelData = sourceRecord.excelData;
+                                uploadedExcelName = sourceRecord.uploadedExcelName || '';
+                                uploadedExcelType = sourceRecord.uploadedExcelType || '';
+                            }
+                            if (sourceRecord.formData && !useUploadedFile) {
                                 copiedFormData = JSON.parse(JSON.stringify(sourceRecord.formData));
 
                                 if (copiedFormData['ai27'] !== undefined) copiedFormData['ai27'] = '';
@@ -803,6 +843,12 @@ document.addEventListener("DOMContentLoaded", function () {
                     submittedBy: submittedBy,
                     project: getCurrentProjectId(),
                     pdfData: pdfData,
+                    useUploadedFile: useUploadedFile,
+                    uploadedFileName: uploadedFileName,
+                    uploadedFileType: uploadedFileType,
+                    excelData: excelData,
+                    uploadedExcelName: uploadedExcelName,
+                    uploadedExcelType: uploadedExcelType,
                     formData: copiedFormData,
                     annotations: [],
                     statusHistory: [],

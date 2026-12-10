@@ -589,10 +589,12 @@
 // var hasXlsx = (doc.type === 'GF527-2017') || (doc.excelData && doc.excelData.length > 100);
 
 // 改成：
-                var hasXlsx = (doc.type === 'GF527-2017') || (doc.type === 'GF527-2003') || (doc.excelData && doc.excelData.length > 100);
+                var hasXlsx = (doc.type === 'GF527-2017') || (doc.type === 'GF527-2003') || hasUploadedExcel(doc);
                 downloadXlsxOpt.disabled = !hasXlsx;
                 if (xlsxOptText) {
-                    xlsxOptText.textContent = hasXlsx ? 'Download as Excel (.xlsx)' : 'Excel 不適用於此文件類型';
+                    xlsxOptText.textContent = hasUploadedExcel(doc)
+                        ? 'Download uploaded Excel'
+                        : (hasXlsx ? 'Download as Excel (.xlsx)' : 'Excel 不適用於此文件類型');
                 }
             }
         }
@@ -948,6 +950,8 @@
 
         function injectViewOverlay(pageDiv, pageNum) {
             if (!currentDoc) return;
+            // 上傳的 PDF 是使用者自己的檔案，不疊加標準表單欄位
+            if (hasUploadedPdf(currentDoc)) return;
             var docType = currentDoc.type || 'GF527A';
             var formData = getFormData();
             var overlay = buildOverlayElement(docType, pageNum, formData, false);
@@ -1056,8 +1060,34 @@
             });
         }
 
+        function hasUploadedPdf(doc) {
+            if (!doc || !doc.useUploadedFile || !doc.pdfData || String(doc.pdfData).length < 100) return false;
+            var t = String(doc.uploadedFileType || '').toLowerCase();
+            if (t === 'pdf') return true;
+            var name = String(doc.uploadedFileName || '').toLowerCase();
+            if (/\.pdf$/.test(name)) return true;
+            var b64 = String(doc.pdfData);
+            if (b64.indexOf('base64,') !== -1) b64 = b64.split('base64,')[1];
+            return b64.indexOf('JVBERi') === 0;
+        }
+
+        function hasUploadedExcel(doc) {
+            if (!doc) return false;
+            var data = doc.excelData || doc.uploadedExcelData;
+            return !!(data && String(data).length > 100);
+        }
+
         async function preparePdfBlob(doc) {
             if (!doc) throw new Error('缺少文件');
+
+            // 使用者上傳的 PDF 優先顯示
+            if (hasUploadedPdf(doc)) {
+                setLoading('載入上傳的 PDF...');
+                var upB64 = String(doc.pdfData);
+                if (upB64.indexOf('base64,') !== -1) upB64 = upB64.split('base64,')[1];
+                return new Blob([base64ToUint8(upB64)], { type: 'application/pdf' });
+            }
+
             var type = doc.type;
 
             if (type === 'GF527A') {
@@ -1119,18 +1149,21 @@
         function renderPage(pageNum) {
             if (!currentDoc) return;
 
-            // ★ 新增：處理 2003 的縮放
-            if (currentDoc.type === 'GF527-2003') {
-                var v03 = document.querySelector('.gf527-2003-view');
-                if (v03) v03.style.zoom = zoomLevel;
-                return;
-            }
+            // 上傳的 PDF 走一般頁面渲染（不走 2003/2017 表格縮放捷徑）
+            if (!hasUploadedPdf(currentDoc)) {
+                // ★ 新增：處理 2003 的縮放
+                if (currentDoc.type === 'GF527-2003') {
+                    var v03 = document.querySelector('.gf527-2003-view');
+                    if (v03) v03.style.zoom = zoomLevel;
+                    return;
+                }
 
-            // ★ 新增：處理 2017 的縮放
-            if (currentDoc.type === 'GF527-2017') {
-                var v17 = document.querySelector('.gf527-2017-view');
-                if (v17) v17.style.zoom = zoomLevel;
-                return;
+                // ★ 新增：處理 2017 的縮放
+                if (currentDoc.type === 'GF527-2017') {
+                    var v17 = document.querySelector('.gf527-2017-view');
+                    if (v17) v17.style.zoom = zoomLevel;
+                    return;
+                }
             }
             if (!pageImages.length) return;
             if (pageNum < 1 || pageNum > totalVirtualPages) return;
@@ -1341,6 +1374,11 @@
         async function downloadPdfWithOverlay() {
 
             if (!currentDoc) return;
+            // 上傳的 PDF：直接下載原檔
+            if (hasUploadedPdf(currentDoc)) {
+                downloadPdfRaw();
+                return;
+            }
             if (currentDoc.type === 'GF527-2003') {
                 await exportGF5272003Pdf();
                 return;
@@ -1686,7 +1724,7 @@
                     type: 'blob', 
                     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
                 });
-                downloadBlob(outBlob, (currentDoc.id || 'GF527-2017') + '.xlsx');
+                downloadBlob(outBlob, excelFileName());
 
             } catch (e) {
                 console.error('Excel 生成失敗', e);
@@ -1700,9 +1738,38 @@
         }
               
 
+function excelFileName() {
+    var raw = (currentDoc && currentDoc.id) ? String(currentDoc.id) : 'LabourWage';
+    var safe = raw.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
+    var ext = String(currentDoc && currentDoc.uploadedExcelType || '').toLowerCase();
+    if (ext !== 'xls') ext = 'xlsx';
+    return safe + '.' + ext;
+}
+
 // ★ 修改下載函數，增加對 GF527-2017 的判斷
 function downloadXlsx() {
     if (!currentDoc) return;
+
+    // 優先匯出使用者上傳的 Excel（不影響畫面顯示）
+    if (hasUploadedExcel(currentDoc)) {
+        var upExcel = currentDoc.excelData || currentDoc.uploadedExcelData;
+        var upName = excelFileName();
+        var upType = String(currentDoc.uploadedExcelType || '').toLowerCase();
+        var mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        if (upType === 'xls') mime = 'application/vnd.ms-excel';
+        try {
+            downloadBlob(new Blob([base64ToUint8(upExcel)], { type: mime }), upName);
+        } catch (e) {
+            alert('下載失敗: ' + (e && e.message ? e.message : e));
+        }
+        return;
+    }
+
+    // 上傳的 PDF 且沒有上傳 Excel
+    if (hasUploadedPdf(currentDoc)) {
+        alert('此文件是上傳的 PDF，沒有上傳的 Excel 版本');
+        return;
+    }
     
     // 2003 版
     if (currentDoc.type === 'GF527-2003') {
@@ -1725,7 +1792,7 @@ function downloadXlsx() {
     try {
         downloadBlob(new Blob([base64ToUint8(xlsxB64)], {
             type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        }), (currentDoc.id || 'LabourWage') + '.xlsx');
+        }), excelFileName());
     } catch (e) { alert('下載失敗: ' + (e && e.message ? e.message : e)); }
 }
 
@@ -1750,17 +1817,20 @@ function downloadXlsx() {
         function printPdf() {
             if (!currentDoc) { alert('尚未載入文件'); return; }
 
-            // ★ 核心修正：直接呼叫 PDF 生成邏輯，並傳入 true 代表要進行列印
-            if (currentDoc.type === 'GF527-2003') {
-                exportGF5272003Pdf(true);
-                return;
-            }
-            if (currentDoc.type === 'GF527-2017') {
-                exportGF5272017Pdf(true);
-                return;
+            // 上傳的 PDF：直接列印渲染好的頁面
+            if (!hasUploadedPdf(currentDoc)) {
+                // ★ 核心修正：直接呼叫 PDF 生成邏輯，並傳入 true 代表要進行列印
+                if (currentDoc.type === 'GF527-2003') {
+                    exportGF5272003Pdf(true);
+                    return;
+                }
+                if (currentDoc.type === 'GF527-2017') {
+                    exportGF5272017Pdf(true);
+                    return;
+                }
             }
 
-            // 以下為原本 GF527A 的列印邏輯 (保持不變)
+            // 以下為原本 GF527A / 上傳 PDF 的列印邏輯
             if (!pageImages.length) { alert('尚未載入'); return; }
 
             var formData = getFormData();
@@ -1945,6 +2015,25 @@ function downloadXlsx() {
 
                 updateDocInfo(doc);
                 setLoading('載入中...');
+
+                // ★ 使用者上傳的 PDF：優先顯示上傳檔，不走標準表格
+                if (hasUploadedPdf(doc)) {
+                    var upBlob = await preparePdfBlob(doc);
+                    currentPdfBlob = upBlob;
+                    await renderPdfBlobToImages(upBlob);
+                    hideLoading();
+                    pdfControls.style.display = 'flex';
+                    var pageNav = document.getElementById('page-nav');
+                    if (pageNav) pageNav.style.display = 'flex';
+                    requestAnimationFrame(function () { renderPage(1); });
+                    setupNavigation();
+                    setupRecordNavigation();
+                    var printBtnUp = document.getElementById('print-pdf-btn');
+                    if (printBtnUp) printBtnUp.addEventListener('click', printPdf);
+                    var backBtnUp = document.getElementById('back-btn');
+                    if (backBtnUp) backBtnUp.addEventListener('click', function () { window.location.href = 'labourwage.html'; });
+                    return;
+                }
 
                                 // ★ 新增：如果是 GF527-2003，直接渲染只讀表格
                 if (doc.type === 'GF527-2003') {
@@ -2603,7 +2692,7 @@ async function exportGF5272003Excel() {
             compression: 'DEFLATE'
         });
 
-        downloadBlob(outBlob, (currentDoc.id || 'GF527-2003') + '.xlsx');
+        downloadBlob(outBlob, excelFileName());
         console.log('[Excel] ✓ 完美寫入與打勾');
 
     } catch (e) {
