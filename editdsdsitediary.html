@@ -491,10 +491,19 @@
             if (!start || !end) return 1;
             if (end < start) { var t = start; start = end; end = t; }
 
-            var days = Math.round((end - start) / 86400000) + 1;
-            if (days < 1) days = 1;
+            // 對齊週一至週日：第一頁從 period 第一天所在週的週一開始，最後一頁到 period 最後一天所在週的週日
+            var startDow = start.getDay();
+            var offsetToMonday = (startDow === 0) ? -6 : (1 - startDow);
+            var firstMonday = new Date(start.getTime());
+            firstMonday.setDate(start.getDate() + offsetToMonday);
 
-            var pages = Math.ceil(days / 7);
+            var endDow = end.getDay();
+            var offsetToSunday = (endDow === 0) ? 0 : (7 - endDow);
+            var lastSunday = new Date(end.getTime());
+            lastSunday.setDate(end.getDate() + offsetToSunday);
+
+            var spanDays = Math.round((lastSunday - firstMonday) / 86400000) + 1;
+            var pages = Math.ceil(spanDays / 7);
             if (pages < 1) pages = 1;
             return pages;
         }
@@ -833,6 +842,8 @@
         var currentDocObj = null;
         var periodStartDate = null;
         var periodEndDate = null;
+        // ★ 只在文件第一次建立、且當時設定為啟用時，才填一次預設內容
+        var fillDefaultsOnce = false;
 
         function getCurrentDocObject() {
             if (window.__dwssDiaryDoc && window.__dwssDiaryDoc.id) return window.__dwssDiaryDoc;
@@ -972,6 +983,59 @@
             var cellDate = getCellDate(pageNum, dayIndex);
             if (!isInPeriod(cellDate)) return false;
             return !!getHolidayName(cellDate);
+        }
+
+        function calcPagesFromPeriod() {
+            if (!periodStartDate || !periodEndDate) return 1;
+            var start = periodStartDate, end = periodEndDate;
+            if (end < start) { var t = start; start = end; end = t; }
+            var startDow = start.getDay();
+            var offsetToMonday = (startDow === 0) ? -6 : (1 - startDow);
+            var firstMonday = new Date(start.getTime());
+            firstMonday.setDate(start.getDate() + offsetToMonday);
+            var endDow = end.getDay();
+            var offsetToSunday = (endDow === 0) ? 0 : (7 - endDow);
+            var lastSunday = new Date(end.getTime());
+            lastSunday.setDate(end.getDate() + offsetToSunday);
+            var spanDays = Math.round((lastSunday - firstMonday) / 86400000) + 1;
+            var pages = Math.ceil(spanDays / 7);
+            return pages < 1 ? 1 : pages;
+        }
+
+        /* ★ 第一次填預設時，一次把所有頁的預設內容寫入 formData */
+        function prefillAllPagesDefaults() {
+            var total = calcPagesFromPeriod();
+            var doc = currentDocObj || {};
+            var contractNo = sessionStorage.getItem('currentProjectId') || '';
+            var plantName = doc.site || '';
+            var sorItem = doc.sorItem || '';
+            var ceNo = doc.ceNo || '';
+            var taskOrderNo = doc.id || '';
+
+            for (var p = 1; p <= total; p++) {
+                if (!allFormData[p]) allFormData[p] = {};
+                var page = allFormData[p];
+                if (!page.contractno) page.contractno = contractNo;
+                if (!page.nameOfPlant) page.nameOfPlant = plantName;
+                if (!page.sorItem) page.sorItem = sorItem;
+                if (!page.ceNo) page.ceNo = ceNo;
+                if (!page.taskOrderNo) page.taskOrderNo = taskOrderNo;
+
+                for (var d = 0; d < 7; d++) {
+                    var cellDate = getCellDate(p, d);
+                    if (!isInPeriod(cellDate)) continue;
+                    var dateStr = calcDateForCell(p, d);
+                    var isHoliday = !!getHolidayName(cellDate);
+                    var text = isHoliday ? HOLIDAY_TEXT : null;
+                    if (!page['r' + d + '_date']) page['r' + d + '_date'] = dateStr;
+                    if (!page['r' + d + '_weather']) page['r' + d + '_weather'] = FIELD_DEFAULTS.weather;
+                    if (!page['r' + d + '_description']) page['r' + d + '_description'] = text || FIELD_DEFAULTS.description;
+                    if (!page['r' + d + '_instructions']) page['r' + d + '_instructions'] = text || FIELD_DEFAULTS.instructions;
+                    if (!page['r' + d + '_responses']) page['r' + d + '_responses'] = text || FIELD_DEFAULTS.responses;
+                }
+            }
+            persistFormData();
+            console.log('[DSD Form] Prefilled defaults for', total, 'pages');
         }
 
         function calcDateForCell(pageNum, dayIndex) {
@@ -1263,7 +1327,7 @@
             overlay.className = 'pdf-form-overlay';
             overlay.dataset.page = pageNum;
 
-            var fillDefault = window.__dwssDefaultContent !== false;
+            var fillDefault = fillDefaultsOnce;
             var defaultContractNo = fillDefault ? (pageData.contractno || sessionStorage.getItem('currentProjectId') || '') : (pageData.contractno || '');
             overlay.appendChild(createTextInput('contractno', FORM_LAYOUT.header.contractno, defaultContractNo, pageNum));
 
@@ -1407,6 +1471,27 @@
             periodStartDate = parsePeriodStart();
             periodEndDate = parsePeriodEnd();
             allFormData = loadAllFormData();
+
+            // ★ 決定是否填預設：只有「尚未決定過」且「設定啟用」且「沒有已存內容」才填一次
+            // 舊文件（建立超過 2 分鐘、空白、沒有標記）視為已決定為空白，不再補填
+            var doc = currentDocObj;
+            var defEnabled = window.__dwssDefaultContent !== false;
+            var alreadyDecided = doc && doc.defaultsApplied !== undefined;
+            var hasStored = doc && doc.formData && typeof doc.formData === 'object' && Object.keys(doc.formData).length > 0;
+            var isOldBlank = false;
+            if (doc && doc.createdAt) {
+                var age = Date.now() - new Date(doc.createdAt).getTime();
+                if (!isNaN(age) && age > 2 * 60 * 1000 && !hasStored) isOldBlank = true;
+            }
+            fillDefaultsOnce = defEnabled && !alreadyDecided && !hasStored && !isOldBlank;
+            if (doc && !alreadyDecided) {
+                doc.defaultsApplied = fillDefaultsOnce;
+                window.__dwssDiaryDoc = doc;
+            }
+            // ★ 一次把所有頁的預設內容寫入，之後切頁都有
+            if (fillDefaultsOnce) {
+                prefillAllPagesDefaults();
+            }
 
             if (periodStartDate && periodEndDate) {
                 console.log('[DSD Form] Period:', periodStartDate.toDateString(), '~', periodEndDate.toDateString());

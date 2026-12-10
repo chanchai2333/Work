@@ -445,6 +445,24 @@
             return null;
         }
 
+        function calcPagesFromPeriod() {
+            if (!periodStartDate || !periodEndDate) return 1;
+            var start = new Date(periodStartDate.getTime());
+            var end = new Date(periodEndDate.getTime());
+            if (end < start) { var t = start; start = end; end = t; }
+            var startDow = start.getDay();
+            var offsetToMonday = (startDow === 0) ? -6 : (1 - startDow);
+            var firstMonday = new Date(start.getTime());
+            firstMonday.setDate(start.getDate() + offsetToMonday);
+            var endDow = end.getDay();
+            var offsetToSunday = (endDow === 0) ? 0 : (7 - endDow);
+            var lastSunday = new Date(end.getTime());
+            lastSunday.setDate(end.getDate() + offsetToSunday);
+            var spanDays = Math.round((lastSunday - firstMonday) / 86400000) + 1;
+            var pages = Math.ceil(spanDays / 7);
+            return pages < 1 ? 1 : pages;
+        }
+
         function getCellDate(pageNum, dayIndex) {
             if (!periodStartDate) return null;
             var startDow = periodStartDate.getDay();
@@ -482,19 +500,23 @@
             return pad2(cellDate.getDate()) + '/' + pad2(cellDate.getMonth() + 1) + '/' + pad2(yy);
         }
 
+        function isDefaultContentEnabled() {
+            try {
+                if (window.__dwssDefaultContent === false) return false;
+                var pid = sessionStorage.getItem('currentProjectId') || '';
+                var key = 'dwss_sitediary_default_content:' + (pid || 'GLOBAL');
+                if (localStorage.getItem(key) === 'false') return false;
+                if (!pid && localStorage.getItem('dwss_sitediary_default_content:GLOBAL') === 'false') return false;
+                return true;
+            } catch (e) { return true; }
+        }
+
         function getFieldValue(pageNum, dayIndex, fieldName, pageData, isHoliday) {
             var key = 'r' + dayIndex + '_' + fieldName;
             var stored = pageData[key];
             if (stored !== undefined && stored !== null && stored !== '') return stored;
-
-            switch (fieldName) {
-                case 'date':         return calcDateForCell(pageNum, dayIndex);
-                case 'weather':      return FIELD_DEFAULTS.weather;
-                case 'description':  return isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.description;
-                case 'instructions': return isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.instructions;
-                case 'responses':    return isHoliday ? HOLIDAY_TEXT : FIELD_DEFAULTS.responses;
-                default:             return '';
-            }
+            // 只顯示已儲存的內容，不再根據目前設定重新填入預設
+            return '';
         }
 
         function updateDocumentInfo(doc) {
@@ -620,17 +642,17 @@
             var overlay = document.createElement('div');
             overlay.className = 'pdf-form-overlay';
             overlay.dataset.page = pageNum;
-            /* ★ Contract No. — 優先順序：已存的值 → 登入項目 → 空字串 */
-            var defaultContractNo = pageData.contractno
-                                 || sessionStorage.getItem('currentProjectId')
-                                 || '';
+            /* ★ 只顯示已儲存的內容，不根據目前設定重新填入 */
+            var defaultContractNo = pageData.contractno || '';
             overlay.appendChild(createTextField('contractno', FORM_LAYOUT.header.contractno, defaultContractNo));
 
-            var defaultPlantName = pageData.nameOfPlant || (currentDocObj && currentDocObj.site) || '';
+            var defaultPlantName = pageData.nameOfPlant || '';
             overlay.appendChild(createTextField('nameOfPlant', FORM_LAYOUT.header.nameOfPlant, defaultPlantName));
-            overlay.appendChild(createTextField('sorItem',     FORM_LAYOUT.header.sorItem,     pageData.sorItem));
-            overlay.appendChild(createTextField('ceNo',        FORM_LAYOUT.header.ceNo,        pageData.ceNo));
-            var defaultTaskOrderNo = pageData.taskOrderNo || (currentDocObj && currentDocObj.id) || '';
+            var defaultSorItem = pageData.sorItem || '';
+            overlay.appendChild(createTextField('sorItem', FORM_LAYOUT.header.sorItem, defaultSorItem));
+            var defaultCeNo = pageData.ceNo || '';
+            overlay.appendChild(createTextField('ceNo', FORM_LAYOUT.header.ceNo, defaultCeNo));
+            var defaultTaskOrderNo = pageData.taskOrderNo || '';
             overlay.appendChild(createTextField('taskOrderNo', FORM_LAYOUT.header.taskOrderNo, defaultTaskOrderNo));
             overlay.appendChild(createTextField('headerExtraA', FORM_LAYOUT.header.headerExtraA, pageData.headerExtraA));
             overlay.appendChild(createTextField('headerExtraB', FORM_LAYOUT.header.headerExtraB, pageData.headerExtraB));
@@ -1161,7 +1183,8 @@
                     var pn = parseInt(k, 10);
                     if (!isNaN(pn) && pn > maxPage) maxPage = pn;
                 }
-                totalVirtualPages = Math.max(1, parseInt(currentDocObj.totalPages, 10) || 0, maxPage);
+                var periodPages = calcPagesFromPeriod();
+                totalVirtualPages = Math.max(1, periodPages, parseInt(currentDocObj.totalPages, 10) || 0, maxPage);
 
                 console.log('[Viewer] Doc:', currentDocId, '| Pages:', totalVirtualPages, '| Form keys:', Object.keys(allFormData).length);
 

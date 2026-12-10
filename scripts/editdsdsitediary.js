@@ -100,11 +100,7 @@
         var obs = new MutationObserver(hidePresetBtn);
         obs.observe(document.body, { childList: true, subtree: true });
 
-        // 關閉預設內容時，清空 formData（HTML 表單層會檢查 __dwssDefaultContent 不填預設）
-        if (!defContent && currentDoc) {
-            currentDoc.formData = {};
-            window.__dwssFormData = {};
-        }
+        // 不再在關閉設定時清空 formData，避免已儲存的內容被清掉
     }
     function uid() {
         return 'a_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
@@ -1512,24 +1508,29 @@
             updateDocumentInfo(currentDoc);
             applyContractSettings();
 
-            // ★ 根據 Period 計算需要的頁數 (每頁 7 天)
+            // ★ 根據 Period 計算需要的頁數（對齊週一至週日，不是單純 7 天一頁）
             var calcPages = 1;
+            function calcPagesFromRange(start, end) {
+                if (!start || !end || isNaN(start) || isNaN(end)) return 1;
+                if (end < start) { var t = start; start = end; end = t; }
+                var startDow = start.getDay();
+                var offsetToMonday = (startDow === 0) ? -6 : (1 - startDow);
+                var firstMonday = new Date(start.getTime());
+                firstMonday.setDate(start.getDate() + offsetToMonday);
+                var endDow = end.getDay();
+                var offsetToSunday = (endDow === 0) ? 0 : (7 - endDow);
+                var lastSunday = new Date(end.getTime());
+                lastSunday.setDate(end.getDate() + offsetToSunday);
+                var spanDays = Math.round((lastSunday - firstMonday) / 86400000) + 1;
+                var pages = Math.ceil(spanDays / 7);
+                return pages < 1 ? 1 : pages;
+            }
             if (currentDoc.startDate && currentDoc.endDate) {
-                var start = new Date(currentDoc.startDate);
-                var end = new Date(currentDoc.endDate);
-                if (!isNaN(start) && !isNaN(end)) {
-                    var days = Math.round((end - start) / 86400000) + 1;
-                    calcPages = Math.ceil(days / 7);
-                }
+                calcPages = calcPagesFromRange(new Date(currentDoc.startDate), new Date(currentDoc.endDate));
             } else if (currentDoc.period) {
                 var parts = String(currentDoc.period).split('~');
                 if (parts.length >= 2) {
-                    var start2 = new Date(parts[0].trim());
-                    var end2 = new Date(parts[1].trim());
-                    if (!isNaN(start2) && !isNaN(end2)) {
-                        var days2 = Math.round((end2 - start2) / 86400000) + 1;
-                        calcPages = Math.ceil(days2 / 7);
-                    }
+                    calcPages = calcPagesFromRange(new Date(parts[0].trim()), new Date(parts[1].trim()));
                 }
             }
             if (calcPages < 1) calcPages = 1;
