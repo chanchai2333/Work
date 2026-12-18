@@ -5,6 +5,19 @@
  */
 console.log('[DWSS] app.js 正在載入...');
 
+// ★ 全域 favicon：改成 AEL Logo（一個檔案解決所有頁面）
+(function setFavicon() {
+    var href = 'AEL Logo.png';
+    var link = document.querySelector('link[rel="icon"]') || document.querySelector('link[rel="shortcut icon"]');
+    if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+    }
+    link.type = 'image/png';
+    link.href = href;
+})();
+
 window.addEventListener('error', function (e) {
     console.error('[Global Error]', e.error || e.message);
 });

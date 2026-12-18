@@ -97,6 +97,7 @@ document.addEventListener("DOMContentLoaded", function () {
             if (item.type === 'GF527A') item.typeText = 'GF527A - Return on Construction Site Employment';
             else if (item.type === 'GF527-2003') item.typeText = 'GF527 (2003) - Labour Wage';
             else if (item.type === 'GF527-2017') item.typeText = 'GF527 (2017) - Labour Wage';
+            else if (item.type === 'AccidentForm') item.typeText = 'Accident Summary';
         }
 
         if (!item.status) item.status = 'draft';
@@ -590,6 +591,25 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    function isAccidentFormEnabled() {
+        var pid = getCurrentProjectId() || '';
+        try {
+            return localStorage.getItem('dwss_labour_accident_form:' + pid) === 'true';
+        } catch (e) { return false; }
+    }
+
+    function applyAccidentFormVisibility() {
+        var enabled = isAccidentFormEnabled();
+        var opt = document.getElementById('opt-accident-form');
+        var filterOpt = document.getElementById('filter-accident-form');
+        if (opt) opt.style.display = enabled ? '' : 'none';
+        if (filterOpt) filterOpt.style.display = enabled ? '' : 'none';
+        if (!enabled) {
+            var typeSel = document.getElementById('input-type');
+            if (typeSel && typeSel.value === 'AccidentForm') typeSel.value = 'GF527A';
+        }
+    }
+
     // ==================== 新增 Wage 模態框 ====================
     function setupAddWageModal() {
         var addWageBtn = document.getElementById('add-wage-btn');
@@ -607,6 +627,7 @@ document.addEventListener("DOMContentLoaded", function () {
             addWageBtn.addEventListener('click', function() {
                 modal.style.display = 'flex';
                 addForm.reset();
+                applyAccidentFormVisibility();
 
                 // 重置 Copy from 下拉選單
                 if (copyFromSelect) {
@@ -820,6 +841,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     typeText = "GF527A - Return on Construction Site Employment";
                 } else if (type === "GF527-2003") {
                     typeText = "GF527 (2003) - Labour Wage";
+                } else if (type === "AccidentForm") {
+                    typeText = "Accident Summary";
                 } else {
                     typeText = "GF527 (2017) - Labour Wage";
                 }
@@ -924,6 +947,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!wageData.length) initWageData();
         setupFilterEvents();
         setupAddWageModal();
+        applyAccidentFormVisibility();
         syncGlobalDate();
         if (window.DWSS_Auth) DWSS_Auth.updateHeaderUser();
     }

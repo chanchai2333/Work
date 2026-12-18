@@ -246,6 +246,17 @@
                             When Disabled, the form starts blank.
                         </small>
                     </div>
+                    <div class="form-group">
+                        <label for="labour-accident-form">Labour Wage — Accident Form Document Type</label>
+                        <select id="labour-accident-form" class="form-control">
+                            <option value="true">Enabled</option>
+                            <option value="false">Disabled</option>
+                        </select>
+                        <small style="color:#64748b;display:block;margin-top:6px;">
+                            When <strong>Enabled</strong>, users can create an "Accident Form" document type in Labour Wage
+                            (Construction Accident Statistics Monthly Summary). When Disabled, the option is hidden.
+                        </small>
+                    </div>
                     <div class="settings-actions">
                         <button class="btn btn-primary" id="save-contract-management">
                             <i class="fas fa-save"></i> Save Contract Settings
@@ -643,6 +654,7 @@
             function loadSettingsFor(pid) {
                 var sigSel = document.getElementById('sitediary-7day-signature');
                 var defSel = document.getElementById('sitediary-default-content');
+                var accSel = document.getElementById('labour-accident-form');
                 if (sigSel) {
                     var sv = pid ? localStorage.getItem(cmKey('7day_signature', pid)) : null;
                     sigSel.value = (sv === 'false') ? 'false' : 'true';
@@ -650,6 +662,10 @@
                 if (defSel) {
                     var dv = pid ? localStorage.getItem(cmKey('default_content', pid)) : null;
                     defSel.value = (dv === 'false') ? 'false' : 'true';
+                }
+                if (accSel) {
+                    var av = pid ? localStorage.getItem('dwss_labour_accident_form:' + (pid || 'GLOBAL')) : null;
+                    accSel.value = (av === 'true') ? 'true' : 'false';
                 }
             }
 
@@ -681,11 +697,14 @@
                     }
                     var sigVal = document.getElementById('sitediary-7day-signature').value;
                     var defVal = document.getElementById('sitediary-default-content').value;
+                    var accVal = document.getElementById('labour-accident-form').value;
                     localStorage.setItem(cmKey('7day_signature', pid), sigVal);
                     localStorage.setItem(cmKey('default_content', pid), defVal);
+                    localStorage.setItem('dwss_labour_accident_form:' + pid, accVal);
                     alert('Contract settings saved for:\n' + pid +
                           '\n\n7-Day Signature: ' + (sigVal === 'false' ? 'Disabled' : 'Enabled') +
-                          '\nDefault Content Fill: ' + (defVal === 'false' ? 'Disabled' : 'Enabled'));
+                          '\nDefault Content Fill: ' + (defVal === 'false' ? 'Disabled' : 'Enabled') +
+                          '\nAccident Form: ' + (accVal === 'true' ? 'Enabled' : 'Disabled'));
                 });
             }
         }

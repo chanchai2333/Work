@@ -35,6 +35,7 @@
     <script src="scripts/GF527A-data.js"></script>
     <script src="scripts/GF527_2017-data.js"></script>
     <script src="scripts/GF527_2003-data.js"></script>
+    <script src="scripts/PCSES_CASMS-data.js"></script>
     <script src="scripts/labour-form-layouts.js"></script>
 
     <style>
@@ -532,6 +533,7 @@
                 if (doc.type === 'GF527A') typeText = 'GF527A - Return on Construction Site Employment';
                 else if (doc.type === 'GF527-2003') typeText = 'GF527 (2003) - Labour Wage';
                 else if (doc.type === 'GF527-2017') typeText = 'GF527 (2017) - Labour Wage';
+                else if (doc.type === 'AccidentForm') typeText = 'Accident form';
                 else typeText = doc.type;
             }
             setText('docType', typeText);
@@ -1114,6 +1116,22 @@
                     return new Blob([base64ToUint8(window.GF527_2003_BASE64)], { type: 'application/pdf' });
                 }
                 throw new Error('找不到 GF527-2003 PDF');
+            }
+            if (type === 'AccidentForm') {
+                var b64Acc = window.PCSES_CASMS_BASE64;
+                if (b64Acc && b64Acc.length > 100) {
+                    setLoading('載入 Accident form...');
+                    return new Blob([base64ToUint8(b64Acc)], { type: 'application/pdf' });
+                }
+                // fallback：從檔案載入
+                try {
+                    var res = await fetch('scripts/PCSES_CASMS.pdf');
+                    if (res.ok) {
+                        setLoading('載入 Accident form...');
+                        return await res.blob();
+                    }
+                } catch (e) {}
+                throw new Error('找不到 Accident form PDF');
             }
             if (doc.pdfData && doc.pdfData.length > 100) {
                 return new Blob([base64ToUint8(doc.pdfData)], { type: 'application/pdf' });

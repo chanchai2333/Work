@@ -5662,6 +5662,35 @@ function refreshLabourSignatureCell(fieldId) {
                 console.warn('[Labour] ✗ 找不到 GF527-2003 內嵌 base64，檢查 GF527_2003-data.js');
             }
 
+            /* ★ Accident Form：使用 PCSES CASMS 空白表格 */
+            if (docType === 'AccidentForm') {
+                var e4 = window.PCSES_CASMS_BASE64;
+                if (e4 && e4.length > 100) {
+                    console.log('[Labour] ✓ 使用內嵌 Accident Form base64 (' + (e4.length/1024).toFixed(0) + ' KB)');
+                    resolve(e4); return;
+                }
+                console.warn('[Labour] ✗ 找不到 Accident Form 內嵌 base64，改用 fetch 載入 PDF');
+                var timer = setTimeout(function () {
+                    reject(new Error('載入 Accident Form 模板超時（15 秒）'));
+                }, TEMPLATE_LOAD_TIMEOUT);
+                fetch('scripts/PCSES_CASMS.pdf')
+                    .then(function (res) {
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.arrayBuffer();
+                    })
+                    .then(function (buf) {
+                        clearTimeout(timer);
+                        var b64 = arrayBufferToBase64(buf);
+                        try { sessionStorage.setItem('labour_template_AccidentForm', b64); } catch (e) {}
+                        resolve(b64);
+                    })
+                    .catch(function (err) {
+                        clearTimeout(timer);
+                        reject(new Error('無法載入 Accident Form 模板：' + (err && err.message ? err.message : err)));
+                    });
+                return;
+            }
+
             var defaultTpl = sessionStorage.getItem('DEFAULT_PDF_TEMPLATE');
 
             if (defaultTpl && defaultTpl.length > 100) {
@@ -6250,7 +6279,7 @@ function renderCurrentPage() {
     img.alt = 'Labour Wage Template - Page ' + activePageNum;
     pageDiv.appendChild(img);
 
-    if (!hasUploadedFile()) injectFormFields(pageDiv);
+    if (!hasUploadedFile() && currentDoc && currentDoc.type !== 'AccidentForm') injectFormFields(pageDiv);
     pageWrapper.appendChild(pageDiv);
 
     currentPageObj = { pageNum: activePageNum, container: pageDiv };
@@ -6681,6 +6710,7 @@ function captureFormDataFromDom() {
                 if (currentDoc.type === 'GF527A') currentDoc.typeText = 'GF527A - Return on Construction Site Employment';
                 else if (currentDoc.type === 'GF527-2003') currentDoc.typeText = 'GF527 (2003) - Labour Wage';
                 else if (currentDoc.type === 'GF527-2017') currentDoc.typeText = 'GF527 (2017) - Labour Wage';
+                else if (currentDoc.type === 'AccidentForm') currentDoc.typeText = 'Accident form';
             }
 
             formDocId = getFormDocId();
