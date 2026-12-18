@@ -141,6 +141,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name $DOMAIN;
+    client_max_body_size 50m;
     location /.well-known/acme-challenge/ { root /var/www/html; }
     location / { proxy_pass http://127.0.0.1:8080; }
 }
@@ -151,6 +152,10 @@ nginx -t && systemctl reload nginx
 # Obtain certificate and let certbot configure HTTPS
 if certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --email "admin@$DOMAIN" --redirect; then
   echo "Certificate obtained and HTTPS configured by certbot."
+  # Certbot rewrites the site file; keep the upload limit
+  if ! grep -q 'client_max_body_size' /etc/nginx/sites-available/dwss-http; then
+    sed -i '/server_name/a \    client_max_body_size 50m;' /etc/nginx/sites-available/dwss-http
+  fi
   nginx -t && systemctl reload nginx
 else
   echo "Certbot failed. Check that DNS for $DOMAIN points to this VM and port 80 is open."
