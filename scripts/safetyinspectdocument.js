@@ -50,12 +50,12 @@
         },
         header: {
             '*': {
-                Project:    { left: '53.00%', top: '4.50%',  width: '33.00%', height: '6.30%', multiline: true },
-                ContractNo: { left: '53.64%', top: '11.00%', width: '29.58%', height: '1.51%' },
+                Project:    { left: '48.00%', top: '4.20%',  width: '42.00%', height: '7.00%', multiline: true, fontSize: '8px' },
+                ContractNo: { left: '53.64%', top: '10.70%', width: '29.58%', height: '1.51%' },
             },
             1: {
-                location:  { left: '15.72%', top: '17.90%', width: '31.00%', height: '1.5%' },
-                taskOrder: { left: '60.64%', top: '17.90%', width: '28.5%', height: '1.5%' },
+                location:  { left: '15%', top: '17.40%', width: '32.00%', height: '2.0%', fontSize: '9px' },
+                taskOrder: { left: '60.5%', top: '17.80%', width: '28.7%', height: '1.5%' },
                 date:      { left: '13.50%', top: '19.20%', width: '33.00%', height: '1.59%' },
                 time:      { left: '53.30%', top: '19.20%', width: '36.00%', height: '1.59%' },
             },
@@ -73,14 +73,14 @@
             },
             8: {
                 PhotoNo1a: { left: '59.64%', top: '17.50%', width: '29.58%', height: '1.71%' },
-                location1: { left: '59.64%', top: '19.50%', width: '29.58%', height: '1.71%' },
+                location1: { left: '59.64%', top: '19.50%', width: '29.58%', height: '1.71%', fontSize: '8px' },
                 Description1: { left: '59.64%', top: '21.50%', width: '29.58%', height: '13.30%', multiline: true },
                 PhotoNo1b: { left: '59.64%', top: '34.50%', width: '29.58%', height: '1.71%'},
                 Action1: { left: '59.64%', top: '36.50%',  width: '30.00%', height: '5.30%', multiline: true },
                 Reportedby1: { left: '59.64%', top: '41.50%', width: '29.58%', height: '3.71%' },
                 Completiondate1: { left: '59.64%', top: '46.00%',  width: '30.00%', height: '5.30%', multiline: true },
                 PhotoNo2a: { left: '59.64%', top: '53.00%', width: '29.58%', height: '1.71%' },
-                location2: { left: '59.64%', top: '55.00%', width: '29.58%', height: '1.71%' },
+                location2: { left: '59.64%', top: '55.00%', width: '29.58%', height: '1.71%', fontSize: '8px' },
                 Description2: { left: '59.64%', top: '56.50%', width: '29.58%', height: '13.30%', multiline: true },
                 PhotoNo2b: { left: '59.64%', top: '70.50%', width: '29.58%', height: '1.71%'},
                 Action2: { left: '59.64%', top: '72.50%',  width: '30.00%', height: '5.30%', multiline: true },
@@ -198,7 +198,7 @@
                 'color: #0a1a5c;' +
             '}' +
             '.pdf-field-readonly {' +
-                'font-family: Arial;color:#0a1a5c;font-size:calc(11px * var(--pdf-zoom-scale, 1)) !important;' +
+                'font-family: Arial;color:#0a1a5c;font-size:calc(11px * var(--pdf-zoom-scale, 1));' +
                 'padding:1px 4px;box-sizing:border-box;overflow:hidden;' +
                 'display:flex;align-items:center;' +
                 'border:none !important;' + 
@@ -277,7 +277,8 @@
                     el = document.createElement('div');
                     el.textContent = val;
                     el.className = 'pdf-field-readonly';
-                    el.style.cssText = 'position:absolute;left:'+f.left+';top:'+f.top+';width:'+(f.width||'8%')+';height:'+(f.height||'1.8%')+';';
+                    el.style.cssText = 'position:absolute;left:'+f.left+';top:'+f.top+';width:'+(f.width||'8%')+';height:'+(f.height||'1.8%')+';' +
+                        (f.fontSize ? 'font-size:calc('+f.fontSize+' * var(--pdf-zoom-scale, 1));' : '');
                 }
                 overlay.appendChild(el);
             }

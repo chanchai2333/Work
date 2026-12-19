@@ -736,6 +736,8 @@ document.addEventListener("DOMContentLoaded", function() {
                 const site = document.getElementById('input-inspect-site').value.trim();
                 const date = document.getElementById('input-inspect-date').value;
                 const inspector = document.getElementById('input-inspect-by').value.trim();
+                const contractNameInput = document.getElementById('input-inspect-contract-name');
+                const contractName = contractNameInput ? contractNameInput.value.trim() : '';
 
                 let pdfData = null;
                 const file = fileInput.files[0];
@@ -763,6 +765,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     date: date,
                     inspector: inspector,
                     project: getCurrentProjectId(),
+                    contractName: contractName,
                     pdfData: pdfData,
                     annotations: [],
                     statusHistory: []
