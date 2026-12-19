@@ -182,7 +182,8 @@ async function keepExistingPdf(collection, id, clean) {
   const current = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
   if (!current) return clean;
   // Keep heavy fields when the client sent a light list row
-  ['pdfData', 'annotations', 'formData', 'statusHistory'].forEach(function (key) {
+  ['pdfData', 'annotations', 'formData', 'statusHistory',
+ 'contractName', 'projectName', 'safetyFormData'].forEach(function (key) {
     if ((clean[key] == null || clean[key] === '' || (Array.isArray(clean[key]) && clean[key].length === 0 && current[key] && current[key].length)) && current[key]) {
       clean[key] = current[key];
     }

@@ -252,6 +252,20 @@
         // 1b. Project Name 預設值（僅在空白時填入）
         if (!safetyFormData.header.Project) {
             var presetName = doc.contractName || doc.projectName || '';
+            // ★ 若資料庫缺 contractName/projectName，從 localStorage 補回（避免 withdraw 後 preset 消失）
+            if (!presetName) {
+                try {
+                    var localList = JSON.parse(localStorage.getItem('inspectionData') || '[]');
+                    if (Array.isArray(localList)) {
+                        for (var li = 0; li < localList.length; li++) {
+                            if (localList[li] && String(localList[li].id) === String(doc.id)) {
+                                presetName = localList[li].contractName || localList[li].projectName || '';
+                                break;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            }
             if (presetName) {
                 safetyFormData.header.Project = presetName;
             }
@@ -420,7 +434,8 @@
                 'position: absolute;inset: 0;display: flex;align-items: center;' +
                 'justify-content: center;background: rgba(255,255,255,0.8);' +
                 'font-size: calc(10px * var(--pdf-zoom-scale, 1)) !important;color: #3498db;z-index: 3;' + // ★ 改這行
-            '}';
+            '}' +
+            '.safety-form-overlay .field-locked {opacity:0.75;cursor:not-allowed;}';
         document.head.appendChild(style);
     }
 
@@ -923,6 +938,46 @@
         overlay.style.height = canvasRect.height + 'px';
     }
 
+    // ★ 這些 Witness 欄位在 submit 後仍可編輯（其餘欄位鎖定）
+    var WITNESS_EDITABLE_FIELDS = ['header_Witnessbyname1', 'header_Witnessbypos1', 'header_Witnessbysign1'];
+
+    function shouldLockField(fieldId) {
+        if (!currentDoc) return false;
+        var status = currentDoc.status || 'draft';
+        if (status === 'draft' || status === 'reopen') return false;
+        // submitted-ig（submit 後）：只保留 Witness 三欄可編輯
+        if (status === 'submitted-ig') {
+            return WITNESS_EDITABLE_FIELDS.indexOf(fieldId) === -1;
+        }
+        // closed / cancelled 等：全部鎖定
+        return true;
+    }
+
+    function applyFieldLock() {
+        if (!container) return;
+        var overlay = container.querySelector('.safety-form-overlay');
+        if (!overlay) return;
+
+        overlay.querySelectorAll('.pdf-field, .pdf-sign, .pdf-checkbox, .pdf-image').forEach(function (el) {
+            var fieldId = el.dataset.fieldId || '';
+            var lock = shouldLockField(fieldId);
+
+            if (lock) {
+                el.classList.add('field-locked');
+                el.style.pointerEvents = 'none';
+                if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                    el.readOnly = true;
+                }
+            } else {
+                el.classList.remove('field-locked');
+                el.style.pointerEvents = '';
+                if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                    el.readOnly = false;
+                }
+            }
+        });
+    }
+
     function injectSafetyFormFields(pageNum) {
         if (!container) return;
 
@@ -1051,6 +1106,7 @@
 
         alignSafetyOverlay();
         requestAnimationFrame(alignSafetyOverlay);
+        applyFieldLock();
     }
 
     function autoSaveSafetyData() {
@@ -1961,13 +2017,12 @@
             return;
         }
 
-        // ★ 檢查第 7 頁的三個簽名是否都已填寫
+        // ★ 檢查第 7 頁的兩個 Inspector 簽名（Witness 簽名不強制，submit 後仍可補簽）
         var sign1 = safetyFormData.header && safetyFormData.header.Inspectedbysign1;
         var sign2 = safetyFormData.header && safetyFormData.header.Inspectedbysign2;
-        var sign3 = safetyFormData.header && safetyFormData.header.Witnessbysign1;
 
-        if (!sign1 || !sign2 || !sign3) {
-            alert('⚠️ Submission Failed: Please complete all three signatures on Page 7 (Inspected by 1, Inspected by 2, and Witness by) before submitting.');
+        if (!sign1 || !sign2) {
+            alert('⚠️ Submission Failed: Please complete both Inspector signatures on Page 7 (Inspected by 1 and Inspected by 2) before submitting.');
             // 自動跳轉到第 7 頁方便使用者簽名
             if (currentPage !== 7) {
                 renderPage(7);

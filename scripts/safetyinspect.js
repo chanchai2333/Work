@@ -609,13 +609,17 @@ document.addEventListener("DOMContentLoaded", function() {
             if (confirm('Withdraw this document back to Draft?')) {
                 const doc = inspectionData.find(d => String(d.id) === String(id));
                 if (doc) {
+                    var oldStatus = doc.status || 'draft';
+                    var oldApproval = doc.approvalStatus || 'pending';
                     doc.status = 'draft';
                     doc.approvalStatus = 'pending';
                     if (!Array.isArray(doc.statusHistory)) doc.statusHistory = [];
                     doc.statusHistory.push({
                         changedAt: new Date().toISOString(),
-                        from: doc.status,
+                        from: oldStatus,
+                        fromApproval: oldApproval,
                         to: 'draft',
+                        toApproval: 'pending',
                         changedBy: currentUserName(),
                         role: currentRoleName(),
                         action: 'withdraw'
@@ -823,8 +827,34 @@ document.addEventListener("DOMContentLoaded", function() {
             if (!res.ok) return;
             const list = await res.json();
             if (Array.isArray(list)) {
-                // ★ 用 normalizeRecord 規範化，避免 undefined
-                inspectionData = list.map(normalizeRecord).filter(Boolean);
+                // ★ 保留 localStorage 已有的欄位，避免資料庫 list 缺欄位時把本地資料覆蓋掉
+                //   （例如 withdraw 後 project name preset 消失）
+                var localById = {};
+                try {
+                    var localRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+                    if (Array.isArray(localRaw)) {
+                        localRaw.forEach(function (r) {
+                            if (r && r.id != null) localById[String(r.id)] = r;
+                        });
+                    }
+                } catch (e) {}
+
+                var PRESERVE_KEYS = ['contractName', 'projectName', 'safetyFormData', 'annotations', 'statusHistory', 'pdfData', 'pdfUrl'];
+
+                inspectionData = list.map(function (item) {
+                    var rec = normalizeRecord(item);
+                    if (!rec) return null;
+                    var local = localById[String(rec.id)];
+                    if (local) {
+                        PRESERVE_KEYS.forEach(function (k) {
+                            var empty = (rec[k] === undefined || rec[k] === null || rec[k] === '');
+                            var has = (local[k] !== undefined && local[k] !== null && local[k] !== '');
+                            if (empty && has) rec[k] = local[k];
+                        });
+                    }
+                    return rec;
+                }).filter(Boolean);
+
                 window.__dwssSafetyRecords = inspectionData;
                 try {
                     var snap = JSON.parse(sessionStorage.getItem('dwss_page_counts') || '{}');

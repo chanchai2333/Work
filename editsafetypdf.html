@@ -473,6 +473,14 @@
                 '  opacity: 0.85;',
                 '}',
 
+                // ★ 我在這裡新增的覆寫（第 476～479 行）
+                '.document-locked .pdf-field[data-field-id="header_Witnessbyname1"],',
+                '.document-locked .pdf-field[data-field-id="header_Witnessbypos1"],',
+                '.document-locked .pdf-sign[data-field-id="header_Witnessbysign1"] {',
+                '  pointer-events: auto !important;',
+                '  opacity: 1 !important;',
+                '}',
+
                 '.document-locked .tool-btn,',
                 '.document-locked #undo-btn,',
                 '.document-locked #delete-selected-btn,',
@@ -482,6 +490,7 @@
                 '.document-locked #submit-btn {',
                 '  display: none !important;',
                 '}',
+                
 
                 '.document-lock-badge {',
                 '  display: inline-flex; align-items: center; gap: 6px;',
@@ -514,9 +523,12 @@
                 }
             }
 
+            var WITNESS_EDITABLE_IDS = ['header_Witnessbyname1', 'header_Witnessbypos1', 'header_Witnessbysign1'];   // ← 新增①：定義豁免清單
             function isLockExempt(el) {
                 if (!el) return false;
                 if (el.closest && el.closest('[data-lock-exempt="true"]')) return true;
+                var fid = el.getAttribute ? el.getAttribute('data-field-id') : '';          // ← 新增②：抓這個欄位的 data-field-id
+                if (fid && WITNESS_EDITABLE_IDS.indexOf(fid) !== -1) return true;           // ← 新增③：若在清單內 → 豁免（不鎖）
                 if (el.id === 'reject-comment-input') return true;
                 if (el.id === 'action-pwd-input') return true;
                 if (el.id === 'action-pwd-toggle') return true;
