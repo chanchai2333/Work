@@ -34,6 +34,8 @@
     var totalVirtualPages = DEFAULT_TOTAL_PAGES;
     var currentPageObj = null;       // { container, drawCanvas, drawCtx, textLayer }
     var templateImageUrl = null;     // PDF 第一頁的 dataURL（共用底圖）
+    var uploadedPageImages = [];     // ★ 上傳 PDF 的各頁圖片
+    var isUploadedPdf = false;       // ★ 是否使用上傳的 PDF
     var pdfWidthCss = 0;             // PDF 顯示寬度（css px）
     var pdfHeightCss = 0;            // PDF 顯示高度（css px）
 
@@ -284,8 +286,68 @@
             });
     }
 
+    // ★ 載入使用者上傳的 PDF，把每一頁轉成圖片
+    function loadUploadedPdf(base64) {
+        return new Promise(function (resolve, reject) {
+            try {
+                var data = base64;
+                if (data.indexOf('base64,') !== -1) data = data.split('base64,')[1];
+                var bytes = base64ToUint8(data);
+                pdfjsLib.getDocument({ data: bytes }).promise.then(function (pdf) {
+                    var pageCount = pdf.numPages;
+                    uploadedPageImages = [];
+                    var promises = [];
+                    for (var p = 1; p <= pageCount; p++) {
+                        (function (pageNum) {
+                            promises.push(
+                                pdf.getPage(pageNum).then(function (page) {
+                                    var viewport = page.getViewport({ scale: PDF_RENDER_SCALE });
+                                    var canvas = document.createElement('canvas');
+                                    canvas.width = viewport.width;
+                                    canvas.height = viewport.height;
+                                    var ctx = canvas.getContext('2d');
+                                    return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+                                        uploadedPageImages[pageNum - 1] = canvas.toDataURL('image/jpeg', 0.85);
+                                        if (pageNum === 1) {
+                                            pdfWidthCss = viewport.width / PDF_RENDER_SCALE;
+                                            pdfHeightCss = viewport.height / PDF_RENDER_SCALE;
+                                        }
+                                    });
+                                })
+                            );
+                        })(p);
+                    }
+                    Promise.all(promises).then(function () {
+                        isUploadedPdf = true;
+                        totalVirtualPages = pageCount;
+                        console.log('[DSD] 已載入上傳 PDF，共 ' + pageCount + ' 頁');
+                        resolve();
+                    }).catch(reject);
+                }).catch(reject);
+            } catch (e) { reject(e); }
+        });
+    }
+
+    function hideEditingTools() {
+        // 上傳 PDF 時隱藏註釋工具列
+        document.querySelectorAll('.tool-btn, #color-picker, #size-slider, #opacity-slider, #lock-btn, #undo-btn, #delete-selected-btn, #add-pages-btn').forEach(function (el) {
+            el.style.display = 'none';
+        });
+        var toolbar = document.querySelector('.annotation-toolbar, .tools-panel, .tool-panel');
+        if (toolbar) toolbar.style.display = 'none';
+    }
+
     function renderCurrentPage() {
-        if (!templateImageUrl) return;
+        // ★ 選擇背景：上傳 PDF 用對應頁，否則用模板
+        var bgUrl = null;
+        if (isUploadedPdf && uploadedPageImages.length > 0) {
+            var idx = activePageNum - 1;
+            if (idx >= 0 && idx < uploadedPageImages.length) bgUrl = uploadedPageImages[idx];
+            else if (uploadedPageImages[0]) bgUrl = uploadedPageImages[0];
+        } else {
+            bgUrl = templateImageUrl;
+        }
+        if (!bgUrl) return;
 
         pageWrapper.innerHTML = '';
 
@@ -303,7 +365,7 @@
         pageDiv.style.setProperty('--pdf-zoom-scale', zoomLevel);
 
         var img = document.createElement('img');
-        img.src = templateImageUrl;
+        img.src = bgUrl;
         img.className = 'pdf-bg';
         img.draggable = false;
         img.alt = 'Site Diary Template';
@@ -1199,7 +1261,7 @@
 
         currentDoc.annotations = annotations;
         currentDoc.totalPages = totalVirtualPages;
-        currentDoc.usesTemplate = true;
+        currentDoc.usesTemplate = !currentDoc.pdfData;
         if (window.__dwssFormData) {
             currentDoc.formData = window.__dwssFormData;
         } else if (window.__dwssDiaryDoc && window.__dwssDiaryDoc.formData) {
@@ -1547,23 +1609,77 @@
 
             updatePageInfo();
 
-            showLoading('Loading SiteDiaryDSD.pdf...');
-            loadPdfTemplate().then(function () {
-                hideLoading();
-                renderCurrentPage();
-                setupTools();
-                setupZoom(); // ★ 加入這行，讓縮放按鈕生效
-                setupNavigation();
-                bindActionButtons();
-                history = [];
-                saveHistory();
-                updateLockButtonState();
-                setTimeout(function () { updateApprovalButtons(); }, 500);
-                console.log('[DSD] Editor ready. Total pages:', totalVirtualPages);
-            }).catch(function (err) {
-                console.error('[DSD] PDF load failed:', err);
-                hideLoading();
-            });
+            // ★ 優先使用使用者上傳的 PDF
+            var pdfToLoad = currentDoc.pdfData || null;
+            if (!pdfToLoad) {
+                try {
+                    var localStr = sessionStorage.getItem('editDocument') || sessionStorage.getItem('currentDiaryRecord');
+                    if (localStr) {
+                        var localDoc = JSON.parse(localStr);
+                        if (localDoc && String(localDoc.id) === String(currentDoc.id) && localDoc.pdfData) {
+                            pdfToLoad = localDoc.pdfData;
+                            currentDoc.pdfData = localDoc.pdfData;
+                            console.log('[DSD] 從 sessionStorage 補回上傳的 PDF');
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (pdfToLoad) {
+                window.__dwssUseUploadedPdf = true;
+                showLoading('Loading uploaded PDF...');
+                loadUploadedPdf(pdfToLoad).then(function () {
+                    hideLoading();
+                    renderCurrentPage();
+                    setupTools();
+                    setupZoom();
+                    setupNavigation();
+                    bindActionButtons();
+                    window.__dwssUseUploadedPdf = true;
+                    hideEditingTools();
+                    history = [];
+                    saveHistory();
+                    updateLockButtonState();
+                    setTimeout(function () { updateApprovalButtons(); }, 500);
+                    console.log('[DSD] Editor ready (uploaded PDF, view only). Total pages:', totalVirtualPages);
+                }).catch(function (err) {
+                    console.warn('[DSD] 上傳 PDF 載入失敗，改用模板:', err);
+                    showLoading('Loading SiteDiaryDSD.pdf...');
+                    loadPdfTemplate().then(function () {
+                        hideLoading();
+                        renderCurrentPage();
+                        setupTools();
+                        setupZoom();
+                        setupNavigation();
+                        bindActionButtons();
+                        history = [];
+                        saveHistory();
+                        updateLockButtonState();
+                        setTimeout(function () { updateApprovalButtons(); }, 500);
+                    }).catch(function (e2) {
+                        console.error('[DSD] PDF load failed:', e2);
+                        hideLoading();
+                    });
+                });
+            } else {
+                showLoading('Loading SiteDiaryDSD.pdf...');
+                loadPdfTemplate().then(function () {
+                    hideLoading();
+                    renderCurrentPage();
+                    setupTools();
+                    setupZoom();
+                    setupNavigation();
+                    bindActionButtons();
+                    history = [];
+                    saveHistory();
+                    updateLockButtonState();
+                    setTimeout(function () { updateApprovalButtons(); }, 500);
+                    console.log('[DSD] Editor ready. Total pages:', totalVirtualPages);
+                }).catch(function (err) {
+                    console.error('[DSD] PDF load failed:', err);
+                    hideLoading();
+                });
+            }
             });
         } catch (err) {
             console.error('[DSD] Init failed:', err);

@@ -771,6 +771,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     project: getCurrentProjectId(),
                     contractName: contractName,
                     pdfData: pdfData,
+                    useUploadedFile: !!pdfData,
                     annotations: [],
                     statusHistory: []
                 });
@@ -803,6 +804,12 @@ document.addEventListener("DOMContentLoaded", function() {
                     return;
                 }
 
+                // ★ 把含 pdfData 的完整記錄暫存，讓編輯頁即使 API 沒回傳也能用
+                try {
+                    sessionStorage.setItem('editDocument', JSON.stringify(newInspection));
+                    sessionStorage.setItem('currentInspectionRecord', JSON.stringify(newInspection));
+                    sessionStorage.setItem('currentRecord', JSON.stringify(newInspection));
+                } catch (e) { console.warn('[Safety] sessionStorage save failed', e); }
                 window.location.href = 'editsafetypdf.html?id=' + encodeURIComponent(id);
             });
         }

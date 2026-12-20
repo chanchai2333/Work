@@ -978,7 +978,22 @@
         });
     }
 
+    function hasUploadedFile() {
+        return !!(currentDoc && (currentDoc.useUploadedFile || currentDoc.pdfData) && String(currentDoc.pdfData || '').length > 50);
+    }
+
+    function hideEditingTools() {
+        // 上傳 PDF 時隱藏註釋工具列
+        document.querySelectorAll('.tool-btn, #color-picker, #size-slider, #opacity-slider, #lock-btn, #undo-btn, #delete-selected-btn').forEach(function (el) {
+            el.style.display = 'none';
+        });
+        var toolbar = document.querySelector('.annotation-toolbar, .tools-panel, .tool-panel');
+        if (toolbar) toolbar.style.display = 'none';
+    }
+
     function injectSafetyFormFields(pageNum) {
+        // ★ 上傳 PDF 時不注入表單覆蓋層
+        if (hasUploadedFile()) return;
         if (!container) return;
 
         var oldOverlay = container.querySelector('.safety-form-overlay');
@@ -2310,6 +2325,21 @@
         const doc = await loadDocumentData();
         if (!doc) { showError('No document data available.'); return; }
 
+        // ★ 若 API 沒回傳 pdfData，從 sessionStorage 補回剛上傳的 PDF
+        if (!doc.pdfData) {
+            try {
+                var localStr = sessionStorage.getItem('editDocument') || sessionStorage.getItem('currentInspectionRecord');
+                if (localStr) {
+                    var localDoc = JSON.parse(localStr);
+                    if (localDoc && String(localDoc.id) === String(doc.id) && localDoc.pdfData) {
+                        doc.pdfData = localDoc.pdfData;
+                        currentDoc.pdfData = localDoc.pdfData;
+                        console.log('[SafetyEdit] 從 sessionStorage 補回上傳的 PDF');
+                    }
+                }
+            } catch (e) {}
+        }
+
         let pdfSrc = doc.pdfData ? 'data:application/pdf;base64,' + doc.pdfData : (doc.pdfUrl || null);
 
         var safetyB64 = window.SAFETY_INSPECTION_BASE64 || window.SAFETY_TEMPLATE_BASE64;
@@ -2333,10 +2363,16 @@
         }
         drawCanvas.style.pointerEvents = 'none';
         setupTools();
-        setupZoom(); // ★ 新增此行，啟動縮放功能
+        setupZoom();
         bindDrawingEvents();
         setupNavigation();
         bindActionButtons();
+        // ★ 上傳 PDF 時隱藏編輯工具
+        if (hasUploadedFile()) {
+            window.__dwssUseUploadedPdf = true;
+            hideEditingTools();
+            console.log('[SafetyEdit] 使用上傳 PDF，已隱藏表單覆蓋層與編輯工具');
+        }
         history = [];
         saveHistory();
         updateLockButtonState();

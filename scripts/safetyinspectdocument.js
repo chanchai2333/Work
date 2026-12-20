@@ -711,8 +711,9 @@
         if (window.showSaveFilePicker) {
             try {
                 const blob = pdf.output('blob');
+                var safeName = (currentDocId || 'safety_inspection').replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
                 const handle = await window.showSaveFilePicker({
-                    suggestedName: 'safety_inspection_with_annotations.pdf',
+                    suggestedName: safeName,
                     types: [{
                         description: 'PDF Document',
                         accept: { 'application/pdf': ['.pdf'] }
@@ -726,7 +727,8 @@
                 console.warn('Save file picker failed, falling back to default download.', err);
             }
         }
-        pdf.save('safety_inspection_with_annotations.pdf');
+        var safeName2 = (currentDocId || 'safety_inspection').replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
+        pdf.save(safeName2);
     }
 
     async function printPDF() {

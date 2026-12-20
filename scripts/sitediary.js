@@ -759,7 +759,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     startDate: startDate, endDate: endDate, period: periodStr,
                     submittedBy: submittedBy, type: type, project: getCurrentProjectId(),
                     pdfData: pdfData, annotations: [], statusHistory: [],
-                    usesTemplate: !pdfData, createdAt: new Date().toISOString()
+                    usesTemplate: !pdfData, useUploadedFile: !!pdfData, createdAt: new Date().toISOString()
                 };
 
                 var saved = false, failText = '';
@@ -789,6 +789,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 const hint = document.getElementById('submit-only-hint');
                 if (hint) hint.remove();
 
+                // ★ 把含 pdfData 的完整記錄暫存，讓編輯頁即使 API 沒回傳也能用
+                try {
+                    sessionStorage.setItem('editDocument', JSON.stringify(newDiary));
+                    sessionStorage.setItem('currentDiaryRecord', JSON.stringify(newDiary));
+                    sessionStorage.setItem('currentRecord', JSON.stringify(newDiary));
+                } catch (e) { console.warn('[SiteDiary] sessionStorage save failed', e); }
                 window.location.href = 'editdsdsitediary.html?id=' + encodeURIComponent(id);
             });
         }

@@ -1317,7 +1317,18 @@
             return sel;
         }
 
+        function isUploadedPdfDoc() {
+            if (window.__dwssUseUploadedPdf) return true;
+            var doc = getCurrentDocObject();
+            if (!doc) return false;
+            if (doc.useUploadedFile) return true;
+            if (doc.pdfData && String(doc.pdfData).length > 50) return true;
+            return false;
+        }
+
         function injectFormFields(pdfPage) {
+            // ★ 上傳 PDF 時不注入表單覆蓋層
+            if (isUploadedPdfDoc()) return;
             if (!pdfPage || pdfPage.querySelector('.pdf-form-overlay')) return;
 
             var pageNum = parseInt(pdfPage.dataset.page, 10) || 1;
@@ -1507,6 +1518,12 @@
 
             var pageWrapper = document.getElementById('page-wrapper');
             if (!pageWrapper) return;
+
+            // ★ 上傳 PDF 時不注入表單覆蓋層
+            if (isUploadedPdfDoc()) {
+                console.log('[DSD Form] 使用上傳 PDF，跳過表單覆蓋層');
+                return;
+            }
 
             initSignatureModal();
 
