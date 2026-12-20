@@ -194,7 +194,7 @@
         setText('docId', doc.id);
         setText('docSite', doc.site);
         setText('docPeriod', doc.period || doc.date);
-        setText('docAuthor', doc.submittedBy || doc.author);
+        setText('docAuthor', doc.actionedBy || doc.submittedBy || doc.author);
                 // ★ 新增這兩行
         setText('docSorItem', doc.sorItem);
         setText('docCeNo', doc.ceNo);
@@ -1258,6 +1258,14 @@
     function saveChanges() {
         if (!currentDoc) { alert('No document to save.'); return; }
         flushEditingTextBoxes();
+        
+        // ★ 記錄最後操作者（Actioned By）
+        var _saveSess = {};
+        try { _saveSess = JSON.parse(sessionStorage.getItem('dwss_session') || '{}'); } catch (e) {}
+        var _saveActor = _saveSess.name || _saveSess.userName || _saveSess.username || currentDoc.submittedBy || '';
+        if (_saveActor) currentDoc.actionedBy = _saveActor;
+        var _authorEl = document.getElementById('docAuthor');
+        if (_authorEl) _authorEl.textContent = currentDoc.actionedBy || currentDoc.submittedBy || 'N/A';
 
         currentDoc.annotations = annotations;
         currentDoc.totalPages = totalVirtualPages;
@@ -1353,6 +1361,7 @@
         currentDoc.approvalStatus = newApproval;
         currentDoc.submittedDate = nowIso;
         currentDoc.submittedBy = userName;
+        currentDoc.actionedBy = userName;
 
         updateDocumentInfo(currentDoc);
         saveChanges();
@@ -1410,6 +1419,7 @@
 
         currentDoc.status = newStatus;
         currentDoc.approvalStatus = newApproval;
+        currentDoc.actionedBy = userName;
 
         if (newStatus === 'submitted-ig') {
             currentDoc.wsgApprovedBy = userName;
@@ -1468,8 +1478,10 @@
         currentDoc.status = 'draft';
         currentDoc.approvalStatus = 'rejected';
         delete currentDoc.submittedDate;
+        currentDoc.actionedBy = userName;
         currentDoc.rejectedBy = userName;
         currentDoc.rejectedDate = nowIso;
+
 
         updateDocumentInfo(currentDoc);
         saveChanges();

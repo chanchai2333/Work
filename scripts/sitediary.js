@@ -412,8 +412,9 @@ document.addEventListener('DOMContentLoaded', function () {
             <td>${approvalDisplay}</td>
             <td>${safe(item.site, '—')}</td>
             <td>${safe(formatDate(item.date), '—')}</td>
-            <td>${safe(item.submittedBy, '—')}</td>
+            <td>${safe(item.actionedBy || item.submittedBy, '—')}</td>
             <td>${safe(item.type, '—')}</td>
+            
             ${actionButtons}
         `;
         return row;
@@ -536,6 +537,7 @@ document.addEventListener('DOMContentLoaded', function () {
             record.statusChangedBy = userName;
             record.statusChangedAt = now;
             record.statusChangedRole = roleName;
+            record.actionedBy = userName;
 
             saveData();       // ← 會觸發 bulk 同步到 DB
             renderTable();
@@ -599,13 +601,18 @@ document.addEventListener('DOMContentLoaded', function () {
             if (confirm('Withdraw this document back to Draft?')) {
                 const record = diaryData.find(d => String(d.id) === String(id));
                 if (record) {
+                    var _oldStatus = record.status || 'draft';
+                    var _oldApproval = record.approvalStatus || 'pending';
                     record.status = 'draft';
                     record.approvalStatus = 'pending';
+                    record.actionedBy = currentUserName();
                     if (!Array.isArray(record.statusHistory)) record.statusHistory = [];
                     record.statusHistory.push({
                         changedAt: new Date().toISOString(),
-                        from: record.status,
+                        from: _oldStatus,
+                        fromApproval: _oldApproval,
                         to: 'draft',
+                        toApproval: 'pending',
                         changedBy: currentUserName(),
                         role: currentRoleName(),
                         action: 'withdraw'
@@ -731,7 +738,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!site) { alert('Please enter Site.'); return; }
                 if (!startDate || !endDate) { alert('Please select the period.'); return; }
                 if (startDate > endDate) { alert('Period start must be on or before the end date.'); return; }
-                if (!submittedBy) { alert('Please enter Submitted By.'); return; }
+                if (!submittedBy) { alert('Please enter Actioned By.'); return; }
                 if (diaryData.some(d => String(d.id) === String(id))) {
                     id = generateNextDiaryId();
                     var idInput = document.getElementById('input-diary-id');
@@ -757,7 +764,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     id: id, status: status, approvalStatus: initialApproval,
                     site: site, sorItem: sorItem, ceNo: ceNo, date: periodStr,
                     startDate: startDate, endDate: endDate, period: periodStr,
-                    submittedBy: submittedBy, type: type, project: getCurrentProjectId(),
+                    submittedBy: submittedBy, actionedBy: submittedBy, type: type, project: getCurrentProjectId(),
                     pdfData: pdfData, annotations: [], statusHistory: [],
                     usesTemplate: !pdfData, useUploadedFile: !!pdfData, createdAt: new Date().toISOString()
                 };

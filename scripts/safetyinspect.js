@@ -393,7 +393,7 @@ document.addEventListener("DOMContentLoaded", function() {
             <td>${approvalDisplay}</td>
             <td>${safe(item.site, '—')}</td>
             <td>${safe(formatDisplayDate(item.date), '—')}</td>
-            <td>${safe(item.inspector, '—')}</td>
+            <td>${safe(item.actionedBy || item.submittedBy, '—')}</td>
             ${actionButtons}
         `;
         return row;
@@ -531,6 +531,7 @@ document.addEventListener("DOMContentLoaded", function() {
             record.statusChangedBy = userName;
             record.statusChangedAt = now;
             record.statusChangedRole = roleName;
+            record.actionedBy = userName;
 
             saveData();
             renderInspectionTable();
@@ -613,6 +614,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     var oldApproval = doc.approvalStatus || 'pending';
                     doc.status = 'draft';
                     doc.approvalStatus = 'pending';
+                    doc.actionby = currentUserName();
                     if (!Array.isArray(doc.statusHistory)) doc.statusHistory = [];
                     doc.statusHistory.push({
                         changedAt: new Date().toISOString(),
@@ -846,7 +848,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     }
                 } catch (e) {}
 
-                var PRESERVE_KEYS = ['contractName', 'projectName', 'safetyFormData', 'annotations', 'statusHistory', 'pdfData', 'pdfUrl'];
+                var PRESERVE_KEYS = ['contractName', 'projectName', 'safetyFormData', 'annotations', 'statusHistory', 'pdfData', 'pdfUrl', 'actionedBy'];
 
                 inspectionData = list.map(function (item) {
                     var rec = normalizeRecord(item);

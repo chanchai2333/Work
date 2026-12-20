@@ -361,7 +361,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     <td>${approvalDisplay}</td>
                     <td>${safe(item.site, '—')}</td>
                     <td>${safe(item.period, '—')}</td>
-                    <td>${safe(item.submittedBy, '—')}</td>
+                    <td>${safe(item.actionedBy || item.submittedBy, '—')}</td>
                     <td class="action-buttons">${actionButtons}</td>
                 `;
                 tbody.appendChild(row);
@@ -445,6 +445,7 @@ document.addEventListener("DOMContentLoaded", function () {
             record.statusChangedBy = userName;
             record.statusChangedAt = now;
             record.statusChangedRole = roleName;
+            record.actionedBy = userName;
 
             saveData();
             renderWageTable();
@@ -531,6 +532,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (record) {
                     record.status = 'draft';
                     record.approvalStatus = 'pending';
+                    record.actionedBy = currentUserName();
                     if (!Array.isArray(record.statusHistory)) record.statusHistory = [];
                     record.statusHistory.push({
                         changedAt: new Date().toISOString(),
