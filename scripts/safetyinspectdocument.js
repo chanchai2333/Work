@@ -313,7 +313,13 @@
         return overlay;
     }
 
+    function hasUploadedFile() {
+        return !!(documentData && (documentData.useUploadedFile || (documentData.pdfData && String(documentData.pdfData).length > 50)));
+    }
+
     function injectReadOnlyFormFields(pageNum, formData) {
+        // ★ 上傳 PDF 時不注入表單覆蓋層
+        if (hasUploadedFile()) return;
         var wrapper = document.getElementById('pdf-canvas-wrapper');
         if (!wrapper) return;
         
@@ -779,8 +785,11 @@
                 img.src = imgUrl;
                 pageWrap.appendChild(img);
 
-                const overlay = createReadOnlyOverlay(i, safetyFormData);
-                if (overlay) pageWrap.appendChild(overlay);
+                // ★ 上傳 PDF 時不加入表單覆蓋層，只印原始檔
+                if (!hasUploadedFile()) {
+                    const overlay = createReadOnlyOverlay(i, safetyFormData);
+                    if (overlay) pageWrap.appendChild(overlay);
+                }
 
                 printContainer.appendChild(pageWrap);
             }
