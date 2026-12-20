@@ -530,14 +530,18 @@ document.addEventListener("DOMContentLoaded", function () {
             if (confirm('Withdraw this document back to Draft?')) {
                 var record = wageData.find(function(r) { return String(r.id) === String(wageId); });
                 if (record) {
+                    var _oldStatus = record.status || 'draft';
+                    var _oldApproval = record.approvalStatus || 'pending';
                     record.status = 'draft';
                     record.approvalStatus = 'pending';
                     record.actionedBy = currentUserName();
                     if (!Array.isArray(record.statusHistory)) record.statusHistory = [];
                     record.statusHistory.push({
                         changedAt: new Date().toISOString(),
-                        from: record.status,
+                        from: _oldStatus,
+                        fromApproval: _oldApproval,
                         to: 'draft',
+                        toApproval: 'pending',
                         changedBy: currentUserName(),
                         role: currentRoleName(),
                         action: 'withdraw'
@@ -865,7 +869,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     status: status,
                     site: site,
                     period: periodStr, 
-                    submittedBy: submittedBy,
+                    submittedBy: submittedBy, actionedBy: submittedBy,
                     project: getCurrentProjectId(),
                     pdfData: pdfData,
                     useUploadedFile: useUploadedFile,

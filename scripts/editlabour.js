@@ -5577,7 +5577,7 @@ function refreshLabourSignatureCell(fieldId) {
 
         // 5. 更新 Submitted By
         var docAuthorEl = document.getElementById('docAuthor');
-        if (docAuthorEl) docAuthorEl.textContent = doc.submittedBy || doc.author || 'N/A';
+        if (docAuthorEl) docAuthorEl.textContent = doc.actionedBy || doc.submittedBy || doc.author || 'N/A';
 
         // 6. 更新 Status (保留原本的邏輯)
         var statusEl = document.getElementById('docStatus');
@@ -6418,6 +6418,14 @@ function captureFormDataFromDom() {
         if (!currentDoc) { alert('No document to save.'); return; }
         
         captureFormDataFromDom();
+
+        // ★ 記錄最後操作者（Actioned By）
+        var _saveSess = {};
+        try { _saveSess = JSON.parse(sessionStorage.getItem('dwss_session') || '{}'); } catch (e) {}
+        var _saveActor = _saveSess.name || _saveSess.userName || _saveSess.username || currentDoc.submittedBy || '';
+        if (_saveActor) currentDoc.actionedBy = _saveActor;
+        var _authorEl = document.getElementById('docAuthor');
+        if (_authorEl) _authorEl.textContent = currentDoc.actionedBy || currentDoc.submittedBy || 'N/A';
         currentDoc.totalPages = totalVirtualPages;
         currentDoc.formData = formData;
 
@@ -6521,6 +6529,7 @@ function captureFormDataFromDom() {
         currentDoc.approvalStatus = newApproval;
         currentDoc.submittedDate = nowIso;
         currentDoc.submittedBy = userName;
+        currentDoc.actionedBy = userName;
         window.__dwssWageDoc = currentDoc;
         
         updateDocumentInfo(currentDoc);
@@ -6566,6 +6575,7 @@ function captureFormDataFromDom() {
 
         currentDoc.status = newStatus;
         currentDoc.approvalStatus = newApproval;
+        currentDoc.actionedBy = userName;
         
         updateDocumentInfo(currentDoc);
         saveChanges();
@@ -6608,6 +6618,7 @@ function captureFormDataFromDom() {
         currentDoc.status = 'draft';           // ★ 退回後狀態改為 Draft
         currentDoc.approvalStatus = 'rejected';
         delete currentDoc.submittedDate;
+        currentDoc.actionedBy = userName;
         
         updateDocumentInfo(currentDoc);
         saveChanges();
