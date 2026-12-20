@@ -339,20 +339,27 @@
             }
             
             // 初始化主题配置（用于读取当前主题和语言，但不包含日期格式）
-            if (typeof ThemeConfig !== 'undefined') {
-                const config = ThemeConfig.init();
-                console.log('ThemeConfig loaded:', config);
-                
-                // 设置表单的初始值（主题、语言）
-                document.getElementById('theme').value = config.theme;
-                document.getElementById('language').value = config.language;
-            }
-            
-            // 加载每页结果数设置
             const resultsPerPageSelect = document.getElementById('results-per-page');
-            const savedResultsPerPage = localStorage.getItem('ael_dwss_results_per_page');
-            if (savedResultsPerPage && resultsPerPageSelect) {
-                resultsPerPageSelect.value = savedResultsPerPage;
+            function loadDisplaySettings() {
+                if (typeof ThemeConfig !== 'undefined') {
+                    const config = ThemeConfig.init();
+                    console.log('ThemeConfig loaded:', config);
+                    
+                    // 设置表单的初始值（主题、语言）
+                    document.getElementById('theme').value = config.theme;
+                    document.getElementById('language').value = config.language;
+                }
+                
+                // 加载每页结果数设置
+                const savedResultsPerPage = localStorage.getItem('ael_dwss_results_per_page');
+                if (savedResultsPerPage && resultsPerPageSelect) {
+                    resultsPerPageSelect.value = savedResultsPerPage;
+                }
+            }
+            if (window.DWSS_Storage && typeof window.DWSS_Storage.whenReady === 'function') {
+                window.DWSS_Storage.whenReady(loadDisplaySettings);
+            } else {
+                loadDisplaySettings();
             }
             
             // 更新日期显示（固定格式 DD-MM-YYYY）
@@ -561,11 +568,17 @@
         if (hintEl) hintEl.textContent = projectId || '(no project selected — log in to a project first)';
 
         var sel = document.getElementById('require-submit-password');
-        if (sel) {
+        function loadSecuritySetting() {
+            if (!sel) return;
             // Prefer per-project value; fall back to legacy global key once
             var v = projectId ? localStorage.getItem(securityKey(projectId)) : null;
             if (v == null) v = localStorage.getItem('dwss_require_submit_password');
             sel.value = (v === 'false') ? 'false' : 'true';
+        }
+        if (window.DWSS_Storage && typeof window.DWSS_Storage.whenReady === 'function') {
+            window.DWSS_Storage.whenReady(loadSecuritySetting);
+        } else {
+            loadSecuritySetting();
         }
 
         function canEditSecurity() {

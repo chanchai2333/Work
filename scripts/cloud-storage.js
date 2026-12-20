@@ -161,6 +161,57 @@ async function saveCollection(lsKey) {
     };
   }
 
+  // ========================================
+  // ★ App Settings 雲同步（theme / language / results-per-page / security / contract settings）
+  // ========================================
+  const SETTINGS_COLLECTION = 'appSettings';
+  const SETTINGS_RECORD_ID = 'app';
+  let settingsCache = null;
+  let settingsReady = false;
+
+  function isSettingsKey(key) {
+    if (!key || typeof key !== 'string') return false;
+    return key === 'ael_dwss_theme' ||
+           key === 'ael_dwss_language' ||
+           key === 'ael_dwss_results_per_page' ||
+           key === 'dwss_require_submit_password' ||
+           key.indexOf('dwss_require_submit_password:') === 0 ||
+           key.indexOf('dwss_sitediary_') === 0 ||
+           key.indexOf('dwss_labour_accident_form') === 0;
+  }
+
+  async function loadAppSettings() {
+    if (settingsReady) return;
+    try {
+      const res = await fetch('/api/records/' + SETTINGS_COLLECTION + '/' + SETTINGS_RECORD_ID, { cache: 'no-store' });
+      if (res.ok) {
+        const rec = await res.json();
+        if (rec && typeof rec === 'object') {
+          settingsCache = (rec.data && typeof rec.data === 'object') ? rec.data : rec;
+        }
+      }
+    } catch (e) {}
+    if (!settingsCache || typeof settingsCache !== 'object') settingsCache = {};
+    settingsReady = true;
+  }
+
+  let settingsSaveChain = Promise.resolve();
+  function enqueueSettingsSave() {
+    settingsSaveChain = settingsSaveChain
+      .then(function () {
+        return fetch('/api/records/' + SETTINGS_COLLECTION + '/' + SETTINGS_RECORD_ID, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-session-token': getSessionToken()
+          },
+          body: JSON.stringify({ id: SETTINGS_RECORD_ID, data: settingsCache })
+        });
+      })
+      .catch(function () { return false; });
+    return settingsSaveChain;
+  }
+
   function installCloudPatch() {
     const origGet = localStorage.getItem.bind(localStorage);
     const origSet = localStorage.setItem.bind(localStorage);
@@ -170,6 +221,9 @@ async function saveCollection(lsKey) {
       if (isDataKey(key)) {
         if (!Array.isArray(cache[key])) return null;
         return JSON.stringify(cache[key]);
+      }
+      if (isSettingsKey(key) && settingsCache && Object.prototype.hasOwnProperty.call(settingsCache, key)) {
+        return settingsCache[key];
       }
       return origGet(key);
     };
@@ -181,6 +235,13 @@ async function saveCollection(lsKey) {
         enqueueSave(key);
         return;
       }
+      if (isSettingsKey(key)) {
+        if (!settingsCache) settingsCache = {};
+        settingsCache[key] = String(value);
+        enqueueSettingsSave();
+        origSet(key, value);
+        return;
+      }
       origSet(key, value);
     };
 
@@ -188,6 +249,12 @@ async function saveCollection(lsKey) {
       if (isDataKey(key)) {
         cache[key] = [];
         enqueueSave(key);
+        return;
+      }
+      if (isSettingsKey(key)) {
+        if (settingsCache) delete settingsCache[key];
+        enqueueSettingsSave();
+        origRemove(key);
         return;
       }
       origRemove(key);
@@ -334,6 +401,7 @@ async function detectAndLoad() {
         clearDataFromLocalStorage();
         installCloudPatch();
         installSessionBlock();
+        await loadAppSettings();   // ★ 載入 app settings（theme / language / security / contract settings）
         // ★ 不再在这里 markReady()
 
         for (const lsKey of Object.keys(COLLECTIONS)) {
