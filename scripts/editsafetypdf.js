@@ -225,7 +225,7 @@
         var dateEl = document.getElementById('docDate');
         if (dateEl) dateEl.textContent = doc.date || 'N/A';
         var insEl = document.getElementById('docInspector');
-        if (insEl) insEl.textContent = doc.inspector || 'N/A';
+        if (insEl) insEl.textContent = doc.actionedBy || doc.inspector || 'N/A';
         var titleEl = document.getElementById('docTitle');
         if (titleEl) titleEl.textContent = doc.site ? `${doc.site} - Safety Inspection` : 'Edit Safety Inspection';
 
@@ -1991,6 +1991,13 @@
             }
         });
 
+        var _saveSess = {};
+        try { _saveSess = JSON.parse(sessionStorage.getItem('dwss_session') || '{}'); } catch (e) {}
+        var _saveActor = _saveSess.name || _saveSess.userName || _saveSess.username || currentDoc.inspector || '';
+        if (_saveActor) currentDoc.actionedBy = _saveActor;
+        var _inspEl = document.getElementById('docInspector');
+        if (_inspEl) _inspEl.textContent = currentDoc.actionedBy || currentDoc.inspector || 'N/A';
+
         currentDoc.annotations = annotations;
         currentDoc.safetyFormData = safetyFormData;
 
@@ -2091,6 +2098,7 @@
         currentDoc.approvalStatus = newApproval;
         currentDoc.submittedDate = nowIso;
         currentDoc.submittedBy = userName;
+        currentDoc.actionedBy = userName;
 
         var statusDisplay = document.getElementById('docStatusDisplay');
         if (statusDisplay) statusDisplay.textContent = 'Submitted to IG';
@@ -2150,7 +2158,7 @@
 
         currentDoc.status = newStatus;
         currentDoc.approvalStatus = newApproval;
-
+        currentDoc.actionedBy = userName;
         currentDoc.approvedBy = userName;
         currentDoc.approvedDate = nowIso;
 
@@ -2204,6 +2212,7 @@
         currentDoc.status = 'draft';
         currentDoc.approvalStatus = 'rejected';
         delete currentDoc.submittedDate;
+        currentDoc.actionedBy = userName;
         currentDoc.rejectedBy = userName;
         currentDoc.rejectedDate = nowIso;
 

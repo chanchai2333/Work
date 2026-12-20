@@ -393,7 +393,7 @@ document.addEventListener("DOMContentLoaded", function() {
             <td>${approvalDisplay}</td>
             <td>${safe(item.site, '—')}</td>
             <td>${safe(formatDisplayDate(item.date), '—')}</td>
-            <td>${safe(item.actionedBy || item.submittedBy, '—')}</td>
+            <td>${safe(item.actionedBy || item.inspector || item.submittedBy, '—')}</td>
             ${actionButtons}
         `;
         return row;
@@ -614,7 +614,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     var oldApproval = doc.approvalStatus || 'pending';
                     doc.status = 'draft';
                     doc.approvalStatus = 'pending';
-                    doc.actionby = currentUserName();
+                    doc.actionedBy = currentUserName();
                     if (!Array.isArray(doc.statusHistory)) doc.statusHistory = [];
                     doc.statusHistory.push({
                         changedAt: new Date().toISOString(),
@@ -769,7 +769,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     approvalStatus: initialApproval,
                     site: site,
                     date: date,
-                    inspector: inspector,
+                    inspector: inspector, actionedBy: inspector,
                     project: getCurrentProjectId(),
                     contractName: contractName,
                     pdfData: pdfData,

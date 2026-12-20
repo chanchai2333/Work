@@ -562,7 +562,7 @@
         document.getElementById('docTitle').textContent = `${documentData.site || ''} - Safety Inspection`;
         document.getElementById('docSite').textContent = documentData.site || 'N/A';
         document.getElementById('docDate').textContent = documentData.date || 'N/A';
-        document.getElementById('docAuthor').textContent = documentData.inspector || documentData.submittedBy || 'N/A';
+        document.getElementById('docAuthor').textContent = documentData.actionedBy || documentData.inspector || documentData.submittedBy || 'N/A';
         
         const statusEl = document.getElementById('docStatus');
         if (statusEl) {
